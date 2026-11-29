@@ -29,6 +29,9 @@ pub struct Message {
     pub fresh_input: u64,
     /// Input tokens written to the cache.
     pub cache_creation: u64,
+    /// The part of `cache_creation` written to the 1-hour cache, which costs more than the
+    /// 5-minute one.
+    pub cache_creation_1h: u64,
     /// Input tokens read from the cache.
     pub cache_read: u64,
     /// Output tokens.
@@ -508,6 +511,7 @@ mod tests {
             model: model.to_string(),
             fresh_input: input,
             cache_creation: 0,
+            cache_creation_1h: 0,
             cache_read: 0,
             output,
             session: session.to_string(),

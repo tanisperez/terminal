@@ -11,7 +11,7 @@ use chrono::{DateTime, Datelike as _, Duration, FixedOffset, NaiveDate, Timelike
 use crate::{ACTIVE_GAP, FileUsage, Message, Period, model_name};
 
 /// What a model costs through the API, in dollars per million tokens. Writing to the cache costs
-/// 1.25 times the input (the 5-minute cache, Claude Code's usual one).
+/// 1.25 times the input for the 5-minute cache and twice the input for the 1-hour one.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Price {
     /// Input tokens not cached.
@@ -22,8 +22,10 @@ pub struct Price {
     pub cache_read: f64,
 }
 
-/// What writing to the cache costs, as a multiple of the input price.
+/// What writing to the 5-minute cache costs, as a multiple of the input price.
 const CACHE_WRITE_FACTOR: f64 = 1.25;
+/// What writing to the 1-hour cache costs, as a multiple of the input price.
+const CACHE_WRITE_1H_FACTOR: f64 = 2.0;
 
 /// The API price of a model id (`claude-opus-5-5`), `None` for one not known. Prices of
 /// Anthropic's first-party API, as listed on 2026-11-03. A cache read costs a tenth of the
@@ -86,8 +88,11 @@ pub fn cost(message: &Message) -> f64 {
     let Some(price) = price(&message.model) else {
         return 0.0;
     };
+    let written_1h = message.cache_creation_1h.min(message.cache_creation);
+    let written_5m = message.cache_creation - written_1h;
     (message.fresh_input as f64 * price.input
-        + message.cache_creation as f64 * price.input * CACHE_WRITE_FACTOR
+        + written_5m as f64 * price.input * CACHE_WRITE_FACTOR
+        + written_1h as f64 * price.input * CACHE_WRITE_1H_FACTOR
         + message.cache_read as f64 * price.cache_read
         + message.output as f64 * price.output)
         / 1_000_000.0
@@ -759,6 +764,7 @@ mod tests {
             model: model.to_string(),
             fresh_input: fresh,
             cache_creation: 0,
+            cache_creation_1h: 0,
             cache_read: read,
             output,
             session: session.to_string(),
@@ -810,6 +816,9 @@ mod tests {
         message.cache_creation = 1_000_000;
         // 4 fresh + 5 written + 0.20 read + 20 output.
         assert!((cost(&message) - 29.2).abs() < 1e-9);
+        // Written to the 1-hour cache: 8 instead of 5.
+        message.cache_creation_1h = 1_000_000;
+        assert!((cost(&message) - 32.2).abs() < 1e-9);
     }
 
     #[test]

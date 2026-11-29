@@ -93,6 +93,14 @@ struct Usage {
     cache_creation_input_tokens: u64,
     #[serde(default)]
     cache_read_input_tokens: u64,
+    /// The cache writes by how long they last, when the log says.
+    cache_creation: Option<CacheCreation>,
+}
+
+#[derive(Deserialize, Default)]
+struct CacheCreation {
+    #[serde(default)]
+    ephemeral_1h_input_tokens: u64,
 }
 
 /// Reads one log. Lines that are neither assistant messages nor prompts are skipped before
@@ -148,6 +156,9 @@ fn read_line(line: &str, usage: &mut FileUsage, seen: &mut HashSet<String>) {
                 model,
                 fresh_input: tokens.input_tokens,
                 cache_creation: tokens.cache_creation_input_tokens,
+                cache_creation_1h: tokens
+                    .cache_creation
+                    .map_or(0, |cache| cache.ephemeral_1h_input_tokens),
                 cache_read: tokens.cache_read_input_tokens,
                 output: tokens.output_tokens,
                 session,
@@ -174,7 +185,7 @@ mod tests {
     use std::io::Write;
 
     const LOG: &str = r#"{"type":"user","timestamp":"2026-11-20T10:00:00.000Z","sessionId":"s1","cwd":"/home/me/dev/app","message":{"role":"user","content":"secret prompt"}}
-{"type":"assistant","timestamp":"2026-11-20T10:00:05.000Z","sessionId":"s1","message":{"id":"m1","model":"claude-opus-5-5","content":[{"type":"text","text":"hi"}],"usage":{"input_tokens":2,"cache_creation_input_tokens":100,"cache_read_input_tokens":1000,"output_tokens":50}}}
+{"type":"assistant","timestamp":"2026-11-20T10:00:05.000Z","sessionId":"s1","message":{"id":"m1","model":"claude-opus-5-5","content":[{"type":"text","text":"hi"}],"usage":{"input_tokens":2,"cache_creation_input_tokens":100,"cache_read_input_tokens":1000,"output_tokens":50,"cache_creation":{"ephemeral_5m_input_tokens":40,"ephemeral_1h_input_tokens":60}}}}
 {"type":"assistant","timestamp":"2026-11-20T10:00:06.000Z","sessionId":"s1","message":{"id":"m1","model":"claude-opus-5-5","content":[],"usage":{"input_tokens":2,"cache_creation_input_tokens":100,"cache_read_input_tokens":1000,"output_tokens":50}}}
 {"type":"user","timestamp":"2026-11-20T10:00:07.000Z","sessionId":"s1","message":{"role":"user","content":[{"type":"tool_result","content":"x"}]}}
 {"type":"user","isMeta":true,"timestamp":"2026-11-20T10:00:08.000Z","sessionId":"s1","message":{"role":"user","content":"caveat"}}
@@ -197,6 +208,7 @@ not json
         assert_eq!(first.model, "claude-opus-5-5");
         assert_eq!(first.input(), 1102);
         assert_eq!(first.output, 50);
+        assert_eq!(first.cache_creation_1h, 60);
         assert_eq!(first.session, "s1");
         assert_eq!(usage.prompts.len(), 1);
         assert_eq!(usage.cwd, Some(PathBuf::from("/home/me/dev/app")));
