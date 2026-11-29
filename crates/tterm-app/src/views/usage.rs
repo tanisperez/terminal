@@ -18,8 +18,8 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use rust_i18n::t;
 use telaio_ui::components::{
-    AxisSide, ChartAxis, ChartSeries, EmptyState, KeyCap, SegmentedControl, SegmentedItem,
-    SeriesStyle, TimeSeriesChart,
+    AxisSide, ChartAxis, ChartSelection, ChartSeries, EmptyState, KeyCap, SegmentedControl,
+    SegmentedItem, SeriesStyle, TimeSeriesChart,
 };
 use tterm_usage::insights::{BlockNow, Insights, ProjectUsage, SessionUsage};
 use tterm_usage::{FileUsage, Period, Session, Summary};
@@ -147,6 +147,9 @@ pub struct UsageView {
     rooms: [Rc<Cell<f32>>; 3],
     /// The kinds of tokens the daily chart hides, by [`TokenKind`].
     hidden_kinds: [bool; 4],
+    /// The days dragged over in a chart of Spend, first and last included, whose cost and
+    /// tokens show above the charts. Cleared when the period changes.
+    selection: ChartSelection,
     _load: Task<()>,
 }
 
@@ -201,6 +204,7 @@ impl UsageView {
             scroll: Default::default(),
             rooms: Default::default(),
             hidden_kinds: [false; 4],
+            selection: None,
             _load: load,
         }
     }
@@ -208,6 +212,7 @@ impl UsageView {
     fn set_period(&mut self, period: Period, cx: &mut Context<Self>) {
         if self.period != period {
             self.period = period;
+            self.selection = None;
             self.recompute();
             cx.notify();
         }
@@ -381,7 +386,16 @@ impl UsageView {
                 change = format!("{}{change}", if change >= 0 { "+" } else { "" })
             )
             .into_owned(),
-            None => t!("usage.cost_note").into_owned(),
+            None => match (
+                self.period != Period::All,
+                spend.previous_cumulative.is_none(),
+                spend.logs_since,
+            ) {
+                (true, true, Some(since)) => {
+                    t!("usage.cost_note_since", date = short_date(since)).into_owned()
+                }
+                _ => t!("usage.cost_note").into_owned(),
+            },
         };
         let per_task = match totals.tasks {
             0 => String::new(),
@@ -433,13 +447,8 @@ impl UsageView {
             .p(px(20.0))
             .gap(px(20.0))
             .child(kpis)
-            .child(cost_chart(
-                insights,
-                summary.start,
-                &self.rooms[0],
-                surface,
-                palette,
-            ))
+            .child(self.selection_line(insights, palette, cx))
+            .child(self.cost_chart(insights, summary.start, surface, palette, cx))
             .child(self.tokens_chart(insights, summary.start, surface, palette, cx));
         h_flex()
             .size_full()
@@ -1073,57 +1082,171 @@ fn chart_block(title: Div, slot: Div) -> Div {
         .child(slot)
 }
 
-/// The cost up to each day of the period, against the period before (dashed).
-fn cost_chart(
-    insights: &Insights,
-    start: NaiveDate,
-    room: &Rc<Cell<f32>>,
-    surface: Hsla,
-    palette: &Palette,
-) -> Div {
-    let spend = &insights.spend;
-    let current: Arc<[f64]> = spend.cumulative.clone().into();
-    let previous: Option<Arc<[f64]>> = spend.previous_cumulative.clone().map(Into::into);
-    let top = axis_top(
-        current
-            .iter()
-            .chain(previous.iter().flat_map(|values| values.iter()))
-            .copied()
-            .fold(0.0_f64, f64::max),
-    );
-    let (line, before) = (series(palette)[0], palette.fg_subtle);
-    let mut items = vec![(t!("usage.this_period").into_owned(), line, true)];
-    let count = current.len().max(2);
-    let mut chart = TimeSeriesChart::new("usage-cost-chart", count)
-        .height(room.get().max(CHART_MIN_HEIGHT))
-        .surface(surface)
-        .left_axis(axis(top, |value| {
-            if value == 0.0 {
-                "$0".to_string()
-            } else {
-                axis_money(value)
-            }
-        }))
-        .x_labels(day_labels(start, current.len()))
-        .time_label(move |index| short_date(start + Duration::days(index as i64)).into());
-    if let Some(previous) = previous {
-        items.push((t!("usage.previous_period").into_owned(), before, true));
-        chart = chart.series(
-            ChartSeries::new(t!("usage.previous_period"), before, previous)
-                .style(SeriesStyle::dashed(2.0, 5.0, 4.0))
-                .format(|value| money(value).into())
-                .tooltip_order(1),
+impl UsageView {
+    /// The cost up to each day of the period, against the period before (dashed). The tooltip
+    /// also says what each day cost on its own.
+    fn cost_chart(
+        &self,
+        insights: &Insights,
+        start: NaiveDate,
+        surface: Hsla,
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let spend = &insights.spend;
+        let current: Arc<[f64]> = spend.cumulative.clone().into();
+        let previous: Option<Arc<[f64]>> = spend.previous_cumulative.clone().map(Into::into);
+        let top = axis_top(
+            current
+                .iter()
+                .chain(previous.iter().flat_map(|values| values.iter()))
+                .copied()
+                .fold(0.0_f64, f64::max),
         );
+        let (line, before) = (series(palette)[0], palette.fg_subtle);
+        let mut items = vec![(t!("usage.this_period").into_owned(), line, true)];
+        let day_costs: Arc<[f64]> = spend.days.iter().map(|day| day.cost).collect();
+        let count = current.len().max(2);
+        let mut chart = self
+            .selectable(TimeSeriesChart::new("usage-cost-chart", count), cx)
+            .height(self.rooms[0].get().max(CHART_MIN_HEIGHT))
+            .surface(surface)
+            .left_axis(axis(top, |value| {
+                if value == 0.0 {
+                    "$0".to_string()
+                } else {
+                    axis_money(value)
+                }
+            }))
+            .x_labels(day_labels(start, current.len()))
+            .time_label(move |index| {
+                let date = short_date(start + Duration::days(index as i64));
+                match day_costs.get(index) {
+                    Some(cost) => t!("usage.day_cost", date = date, cost = money(*cost))
+                        .into_owned()
+                        .into(),
+                    None => date.into(),
+                }
+            });
+        let missing = self.period != Period::All && previous.is_none();
+        if let Some(previous) = previous {
+            items.push((t!("usage.previous_period").into_owned(), before, true));
+            chart = chart.series(
+                ChartSeries::new(t!("usage.previous_period"), before, previous)
+                    .style(SeriesStyle::dashed(2.0, 5.0, 4.0))
+                    .format(|value| money(value).into())
+                    .tooltip_order(1),
+            );
+        }
+        chart = chart.series(
+            ChartSeries::new(t!("usage.this_period"), line, current)
+                .style(SeriesStyle::line(2.25))
+                .format(|value| money(value).into()),
+        );
+        let mut legend_row = h_flex().gap(px(14.0)).child(legend(items, palette));
+        if missing && let Some(since) = spend.logs_since {
+            // Why there is no line of the period before: the logs start inside it.
+            legend_row = legend_row.child(with_tooltip(
+                div()
+                    .id("usage-no-previous")
+                    .text_size(px(11.5))
+                    .text_color(palette.fg_subtle)
+                    .child(t!("usage.no_previous", date = short_date(since)).into_owned()),
+                t!("usage.no_previous_tip").into_owned(),
+            ));
+        }
+        chart_block(
+            legend_title(t!("usage.cost_chart"), legend_row, palette),
+            chart_slot(&self.rooms[0], chart),
+        )
     }
-    chart = chart.series(
-        ChartSeries::new(t!("usage.this_period"), line, current)
-            .style(SeriesStyle::line(2.25))
-            .format(|value| money(value).into()),
-    );
-    chart_block(
-        legend_title(t!("usage.cost_chart"), legend(items, palette), palette),
-        chart_slot(room, chart),
-    )
+
+    /// `chart` with the selection of Spend: dragging over it picks a stretch of days, a click
+    /// clears it. Both charts share it, as they share their days.
+    fn selectable(&self, chart: TimeSeriesChart, cx: &mut Context<Self>) -> TimeSeriesChart {
+        let view = cx.entity().downgrade();
+        chart
+            .selection(self.selection)
+            .on_select(move |selection, _, cx| {
+                view.update(cx, |view, cx| {
+                    if view.selection != selection {
+                        view.selection = selection;
+                        cx.notify();
+                    }
+                })
+                .ok();
+            })
+    }
+
+    /// Above the charts of Spend: what the selected days cost and how many tokens they took,
+    /// with a button that clears them, or else how to select some.
+    fn selection_line(
+        &self,
+        insights: &Insights,
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let days = &insights.spend.days;
+        let row = h_flex()
+            .h(px(24.0))
+            .gap(px(12.0))
+            .items_center()
+            .text_size(px(12.0))
+            .text_color(palette.fg_subtle);
+        let Some((first, last)) = self.selection else {
+            return row.child(t!("usage.select_hint"));
+        };
+        let picked = days.get(first..=last.min(days.len().saturating_sub(1)));
+        let Some(picked) = picked.filter(|picked| !picked.is_empty()) else {
+            return row.child(t!("usage.select_hint"));
+        };
+        let cost: f64 = picked.iter().map(|day| day.cost).sum();
+        let tokens: u64 = picked.iter().map(|day| day.total()).sum();
+        let (from, to) = (picked[0].date, picked[picked.len() - 1].date);
+        row.child(
+            div().text_color(palette.fg_muted).child(
+                t!(
+                    "usage.selection",
+                    from = short_date(from),
+                    to = short_date(to),
+                    days = picked.len()
+                )
+                .into_owned(),
+            ),
+        )
+        .child(
+            div()
+                .text_color(palette.fg)
+                .font_weight(FontWeight::MEDIUM)
+                .child(money(cost)),
+        )
+        .child(
+            div().text_color(palette.fg).child(
+                t!(
+                    "usage.selection_tokens",
+                    tokens = tterm_usage::compact(tokens)
+                )
+                .into_owned(),
+            ),
+        )
+        .child(
+            div()
+                .id("usage-clear-selection")
+                .px(px(8.0))
+                .h(px(22.0))
+                .flex()
+                .items_center()
+                .rounded(px(RADIUS_SM))
+                .cursor_pointer()
+                .text_color(palette.fg_muted)
+                .hover(|style| style.bg(palette.hover))
+                .on_click(cx.listener(|view, _, _, cx| {
+                    view.selection = None;
+                    cx.notify();
+                }))
+                .child(t!("usage.clear_selection")),
+        )
+    }
 }
 
 /// The kinds of tokens of the daily chart, in the order of its legend.
@@ -1196,7 +1319,11 @@ impl UsageView {
         } else {
             AxisSide::Left
         };
-        let mut chart = TimeSeriesChart::new("usage-tokens-chart", days.len().max(2))
+        let mut chart = self
+            .selectable(
+                TimeSeriesChart::new("usage-tokens-chart", days.len().max(2)),
+                cx,
+            )
             .height(self.rooms[1].get().max(CHART_MIN_HEIGHT))
             .surface(surface)
             .x_labels(day_labels(start, days.len()))

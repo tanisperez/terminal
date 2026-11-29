@@ -190,8 +190,13 @@ pub struct Spend {
     pub days: Vec<DayMix>,
     /// The cost up to each day of the period.
     pub cumulative: Vec<f64>,
-    /// The same for the period before, day by day; `None` for [`Period::All`].
+    /// The same for the period before, day by day; `None` for [`Period::All`], and when the
+    /// logs start after that period began: Claude Code deletes the logs older than its
+    /// `cleanupPeriodDays` (30 by default), so the comparison would be against a period with
+    /// part of its logs gone.
     pub previous_cumulative: Option<Vec<f64>>,
+    /// The day of the oldest message of the logs, `None` without messages.
+    pub logs_since: Option<NaiveDate>,
     /// Share of the input read from the cache, 0 to 1.
     pub cache_share: f64,
 }
@@ -403,9 +408,16 @@ fn spend(
             .collect::<Vec<f64>>()
     };
     let days = days_between(start, today);
-    let previous_cumulative = period.days().map(|length| {
-        let to = start - Duration::days(1);
-        running(&days_between(start - Duration::days(length), to))
+    let logs_since = files
+        .iter()
+        .flat_map(|file| &file.messages)
+        .map(|message| message.time)
+        .min()
+        .map(|time| time.with_timezone(&offset).date_naive());
+    let previous_cumulative = period.days().and_then(|length| {
+        let from = start - Duration::days(length);
+        let covered = logs_since.is_some_and(|since| since <= from);
+        covered.then(|| running(&days_between(from, start - Duration::days(1))))
     });
     let read: u64 = days.iter().map(|d| d.cache_read).sum();
     let input: u64 = days
@@ -416,6 +428,7 @@ fn spend(
         cumulative: running(&days),
         days,
         previous_cumulative,
+        logs_since,
         cache_share: if input == 0 {
             0.0
         } else {
@@ -846,6 +859,8 @@ mod tests {
         let files = [file(
             "/a",
             vec![
+                // The logs cover the period before, which starts on 7 November.
+                msg("2026-11-01T10:00:00Z", "claude-opus-5-5", 0, 0, 0, "s"),
                 msg(
                     "2026-11-13T10:00:00Z",
                     "claude-opus-5-5",
@@ -879,6 +894,20 @@ mod tests {
         assert!((spend.cost() - (4.0 + 1.8 + 4.0)).abs() < 1e-9);
         assert!((spend.previous_cost().unwrap() - 4.0).abs() < 1e-9);
         assert!((spend.cache_share - 9.0 / 11.0).abs() < 1e-9);
+        assert_eq!(spend.logs_since, NaiveDate::from_ymd_opt(2026, 11, 1));
+    }
+
+    #[test]
+    fn no_period_before_when_the_logs_start_inside_it() {
+        let files = [file(
+            "/a",
+            vec![msg("2026-11-10T10:00:00Z", "claude-opus-5-5", 1, 0, 0, "s")],
+            &[],
+        )];
+        let today = NaiveDate::from_ymd_opt(2026, 11, 20).unwrap();
+        let spend = insights(&files, Period::Days7, today, utc()).spend;
+        assert_eq!(spend.previous_cumulative, None);
+        assert_eq!(spend.logs_since, NaiveDate::from_ymd_opt(2026, 11, 10));
     }
 
     #[test]

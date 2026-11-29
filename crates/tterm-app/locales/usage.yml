@@ -111,6 +111,30 @@ _version: 2
 "usage.cost_note":
   en: "estimated at API prices"
   es: "estimado a precios de la API"
+"usage.cost_note_since":
+  en: "estimated · logs since %{date}"
+  es: "estimado · logs desde el %{date}"
+"usage.day_cost":
+  en: "%{date} · %{cost} that day"
+  es: "%{date} · %{cost} ese día"
+"usage.no_previous":
+  en: "No period before: logs since %{date}"
+  es: "Sin periodo anterior: logs desde el %{date}"
+"usage.no_previous_tip":
+  en: "Claude Code deletes the logs older than cleanupPeriodDays, 30 days by default. A larger value in ~/.claude/settings.json keeps more."
+  es: "Claude Code borra los logs de más de cleanupPeriodDays, 30 días por defecto. Un valor mayor en ~/.claude/settings.json guarda más."
+"usage.select_hint":
+  en: "Drag over a chart to see a stretch of days"
+  es: "Arrastra sobre una gráfica para ver un tramo de días"
+"usage.selection":
+  en: "%{from} – %{to} · %{days} days"
+  es: "%{from} – %{to} · %{days} días"
+"usage.selection_tokens":
+  en: "%{tokens} tokens"
+  es: "%{tokens} tokens"
+"usage.clear_selection":
+  en: "Clear"
+  es: "Quitar"
 "usage.cost_note_change":
   en: "estimated · %{change}% vs before"
   es: "estimado · %{change} % vs. anterior"
