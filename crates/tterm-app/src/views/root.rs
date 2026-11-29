@@ -1248,6 +1248,7 @@ impl AppView {
             index,
             label: label.clone().into(),
             pane: None,
+            grab: Point::default(),
         };
         let menu_view = cx.weak_entity();
         h_flex()
@@ -1327,7 +1328,7 @@ impl AppView {
             .when(closable, |tab| tab.child(close))
             // Dragging reorders: the accent line marks the side the dragged tab lands on, as
             // telaio's document tabs.
-            .on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
+            .on_drag(dragged, DraggedTab::view)
             .drag_over::<DraggedTab>(move |style, dragged, _, _| {
                 if dragged.pane.is_some() {
                     style
@@ -1363,10 +1364,41 @@ struct DraggedTab {
     index: usize,
     label: SharedString,
     pane: Option<Entity<TerminalView>>,
+    /// Where the pointer grabbed the dragged element, from its top left corner (#64).
+    grab: Point<Pixels>,
+}
+
+/// Where the pointer sits on the floating tab, at most: over its icon, so a pane grabbed by
+/// its middle does not leave the tab far from the pointer (#64).
+const DRAG_ANCHOR: Point<Pixels> = Point {
+    x: px(20.0),
+    y: px((TAB_BAR_HEIGHT - 6.0) / 2.0),
+};
+
+impl DraggedTab {
+    /// The floating tab of a drag that grabbed its element at `grab`, for `on_drag`.
+    fn view(dragged: &Self, grab: Point<Pixels>, _: &mut Window, cx: &mut App) -> Entity<Self> {
+        cx.new(|_| DraggedTab {
+            grab,
+            ..dragged.clone()
+        })
+    }
 }
 
 impl Render for DraggedTab {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // gpui draws the view at the pointer minus `grab`: the padding brings the tab back
+        // under the pointer, which then rests on it at `DRAG_ANCHOR` or closer to its corner.
+        let pad = point(
+            (self.grab.x - DRAG_ANCHOR.x).max(px(0.0)),
+            (self.grab.y - DRAG_ANCHOR.y).max(px(0.0)),
+        );
+        div().pl(pad.x).pt(pad.y).child(self.render_tab(cx))
+    }
+}
+
+impl DraggedTab {
+    fn render_tab(&self, cx: &App) -> impl IntoElement {
         let palette = cx.palette();
         h_flex()
             .h(px(TAB_BAR_HEIGHT - 6.0))

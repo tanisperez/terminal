@@ -194,6 +194,7 @@ impl AppView {
             index: self.tab_of(terminal).unwrap_or(self.tabs.active_index()),
             label: terminal.read(cx).label().into(),
             pane: Some(terminal.clone()),
+            grab: Point::default(),
         };
         let accent = cx.palette().accent;
         div()
@@ -204,7 +205,7 @@ impl AppView {
             .cursor_grab()
             .border_1()
             .border_color(accent.opacity(0.5))
-            .on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
+            .on_drag(dragged, DraggedTab::view)
     }
 
     /// Moves the panes of the tab at `index` to `drop`'s side of its pane, in another tab of this
