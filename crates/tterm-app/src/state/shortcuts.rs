@@ -26,6 +26,12 @@ const ALT: &str = "Option";
 #[cfg(not(target_os = "macos"))]
 const ALT: &str = "Alt";
 
+/// The keys of a new window (#67): Cmd+N, as every Mac app, and Ctrl+Shift+N elsewhere.
+#[cfg(target_os = "macos")]
+const NEW_WINDOW: &[&str] = &["Cmd", "N"];
+#[cfg(not(target_os = "macos"))]
+const NEW_WINDOW: &[&str] = &["Ctrl", "Shift", "N"];
+
 /// The keys of the profile shortcuts, 1 to 9.
 #[cfg(target_os = "macos")]
 const PROFILE: &[&str] = &["Cmd", "Option", "1\u{2026}9"];
@@ -60,12 +66,12 @@ pub fn groups() -> Vec<ShortcutGroup> {
             title: t!("shortcuts.group.tabs").to_string(),
             shortcuts: vec![
                 row("shortcuts.action.new_tab", &app("T")),
+                row("shortcuts.action.new_window", NEW_WINDOW),
                 row("shortcuts.action.profile_picker", &app("Space")),
                 row("shortcuts.action.open_profile", PROFILE),
                 row("shortcuts.action.close", &app("W")),
                 row("shortcuts.action.next_tab", &["Ctrl", "Tab"]),
                 row("shortcuts.action.previous_tab", &["Ctrl", "Shift", "Tab"]),
-                row("shortcuts.action.move_to_window", &app("N")),
             ],
         },
         ShortcutGroup {

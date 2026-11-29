@@ -18,8 +18,9 @@ use telaio_ui::components::OpenOnClickExt as _;
 use telaio_ui::components::{CloseScope, TabMenuTarget, close_item};
 
 use crate::actions::{
-    CONTEXT, CloseTab, MoveTabToNewWindow, NewTab, NextTab, OpenProfile, OpenProfilePicker,
-    OpenSettings, OpenShortcuts, OpenUsage, PreviousTab, ZoomIn, ZoomOut, ZoomReset,
+    CONTEXT, CloseTab, MoveTabToNewWindow, NewTab, NewWindow, NextTab, OpenProfile,
+    OpenProfilePicker, OpenSettings, OpenShortcuts, OpenUsage, PreviousTab, ZoomIn, ZoomOut,
+    ZoomReset,
 };
 use crate::state::profiles::{self, Profile, Profiles};
 use crate::state::settings::{
@@ -653,6 +654,22 @@ impl AppView {
     /// Every terminal of the window, in every tab and pane.
     fn terminals(&self) -> Vec<Entity<TerminalView>> {
         self.tabs.iter().flat_map(Tab::terminals).collect()
+    }
+
+    /// Opens a new window with the default profile's tab in the start folder, as the first
+    /// window (#67).
+    fn new_window(&mut self, _: &NewWindow, _: &mut Window, cx: &mut Context<Self>) {
+        let settings = self.settings.clone();
+        log::info!("opening a new window");
+        cx.defer(move |cx| {
+            crate::open_window(
+                cx,
+                settings,
+                crate::FirstTabs::Folders(Vec::new()),
+                None,
+                None,
+            );
+        });
     }
 
     /// Moves the tab at `index` to a new window, still running (#34, design X1): the shell, the
@@ -1702,6 +1719,7 @@ impl Render for AppView {
                 .absolute()
                 .size_0()
             })
+            .on_action(cx.listener(Self::new_window))
             .on_action(cx.listener(|view, _: &MoveTabToNewWindow, window, cx| {
                 let index = view.tabs.active_index();
                 view.move_tab_to_new_window(index, None, window, cx);

@@ -47,8 +47,11 @@ actions!(
         CloseUsage,
         /// Opens the keyboard shortcuts cheat sheet (`F1`, `Cmd+Shift+/`).
         OpenShortcuts,
-        /// Moves the active tab to a new window, still running (`Ctrl+Shift+N`, `Cmd+Shift+N`).
+        /// Moves the active tab to a new window, still running: the tab menu only, without a
+        /// shortcut (#67).
         MoveTabToNewWindow,
+        /// Opens a new window with the default profile (`Ctrl+Shift+N`, `Cmd+N`, #67).
+        NewWindow,
     ]
 );
 
@@ -129,7 +132,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-t", NewTab, context),
         KeyBinding::new("cmd-shift-space", OpenProfilePicker, context),
         KeyBinding::new("cmd-w", CloseTab, context),
-        KeyBinding::new("cmd-shift-n", MoveTabToNewWindow, context),
+        KeyBinding::new("cmd-n", NewWindow, context),
         KeyBinding::new("ctrl-tab", NextTab, context),
         KeyBinding::new("ctrl-shift-tab", PreviousTab, context),
         KeyBinding::new("cmd-shift-]", NextTab, context),
@@ -148,7 +151,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-shift-t", NewTab, context),
         KeyBinding::new("ctrl-shift-space", OpenProfilePicker, context),
         KeyBinding::new("ctrl-shift-w", CloseTab, context),
-        KeyBinding::new("ctrl-shift-n", MoveTabToNewWindow, context),
+        KeyBinding::new("ctrl-shift-n", NewWindow, context),
         KeyBinding::new("ctrl-tab", NextTab, context),
         KeyBinding::new("ctrl-shift-tab", PreviousTab, context),
         KeyBinding::new("ctrl-pagedown", NextTab, context),
