@@ -4,7 +4,9 @@
 //! the latest sessions) and Habits (when the agents work and which models). The logs are read on
 //! a background thread every time the screen opens; nothing runs while it is open.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use chrono::{DateTime, Datelike as _, Duration, Local, NaiveDate, Utc};
@@ -15,7 +17,10 @@ use gpui_kit::component::*;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use rust_i18n::t;
-use telaio_ui::components::{EmptyState, KeyCap, SegmentedControl, SegmentedItem};
+use telaio_ui::components::{
+    AxisSide, ChartAxis, ChartSeries, EmptyState, KeyCap, SegmentedControl, SegmentedItem,
+    SeriesStyle, TimeSeriesChart,
+};
 use tterm_usage::insights::{BlockNow, Insights, ProjectUsage, SessionUsage};
 use tterm_usage::{FileUsage, Period, Session, Summary};
 
@@ -24,12 +29,9 @@ use crate::theme::{Palette, PaletteExt as _, TerminalColors as _};
 
 /// Width of the column of the block and the open sessions.
 const SIDE_WIDTH: f32 = 330.0;
-/// Height of the charts of the Spend section.
-const CHART_HEIGHT: f32 = 150.0;
-/// Height of the weekly models chart.
-const WEEKS_HEIGHT: f32 = 140.0;
-/// Width of the y axis labels.
-const AXIS_WIDTH: f32 = 48.0;
+/// Least height of a chart, its x labels included. Charts grow into the room left in their
+/// section.
+const CHART_MIN_HEIGHT: f32 = 190.0;
 /// Height of a cell of the heat map and the calendar.
 const CELL: f32 = 16.0;
 /// A context fuller than this is about to be compacted.
@@ -141,6 +143,10 @@ pub struct UsageView {
     sessions: Vec<SessionRow>,
     /// The scroll of each section, Spend, Projects and Habits, with its scrollbar.
     scroll: [ScrollHandle; 3],
+    /// The height each chart has room for: cost, tokens and models by week.
+    rooms: [Rc<Cell<f32>>; 3],
+    /// The kinds of tokens the daily chart hides, by [`TokenKind`].
+    hidden_kinds: [bool; 4],
     _load: Task<()>,
 }
 
@@ -193,6 +199,8 @@ impl UsageView {
             block: None,
             sessions: Vec::new(),
             scroll: Default::default(),
+            rooms: Default::default(),
+            hidden_kinds: [false; 4],
             _load: load,
         }
     }
@@ -359,8 +367,10 @@ impl UsageView {
         summary: &Summary,
         insights: &Insights,
         palette: &Palette,
+        cx: &mut Context<Self>,
     ) -> AnyElement {
         let totals = summary.totals;
+        let surface = crate::theme::palette::terminal_bg_opaque(cx);
         let spend = &insights.spend;
         let change = spend.previous_cost().and_then(|before| {
             (before > 0.0).then(|| ((spend.cost() / before - 1.0) * 100.0).round() as i64)
@@ -419,11 +429,18 @@ impl UsageView {
         let right = v_flex()
             .flex_1()
             .min_w_0()
+            .min_h_full()
             .p(px(20.0))
             .gap(px(20.0))
             .child(kpis)
-            .child(cost_chart(insights, summary.start, palette))
-            .child(mix_chart(insights, summary.start, palette));
+            .child(cost_chart(
+                insights,
+                summary.start,
+                &self.rooms[0],
+                surface,
+                palette,
+            ))
+            .child(self.tokens_chart(insights, summary.start, surface, palette, cx));
         h_flex()
             .size_full()
             .items_start()
@@ -546,7 +563,8 @@ impl UsageView {
 
     /// Habits (H5): the key numbers, when the agents work, the days with agents and the models
     /// by week.
-    fn render_habits(&self, insights: &Insights, palette: &Palette) -> AnyElement {
+    fn render_habits(&self, insights: &Insights, palette: &Palette, cx: &App) -> AnyElement {
+        let surface = crate::theme::palette::terminal_bg_opaque(cx);
         let habits = &insights.habits;
         let (active, days) = habits.active_days;
         let kpis = div()
@@ -592,6 +610,7 @@ impl UsageView {
             "usage-habits-scroll",
             &self.scroll[2],
             v_flex()
+                .min_h_full()
                 .p(px(20.0))
                 .gap(px(22.0))
                 .child(kpis)
@@ -602,7 +621,7 @@ impl UsageView {
                         .child(heat_map(habits, palette))
                         .child(calendar(habits, palette)),
                 )
-                .child(weekly_models(habits, palette)),
+                .child(weekly_models(habits, &self.rooms[2], surface, palette)),
         )
         .into_any_element()
     }
@@ -664,9 +683,9 @@ impl Render for UsageView {
                 .flex_1()
                 .min_h_0()
                 .child(match self.section {
-                    Section::Spend => self.render_spend(summary, insights, &palette),
+                    Section::Spend => self.render_spend(summary, insights, &palette, cx),
                     Section::Projects => self.render_projects(insights, &palette),
-                    Section::Habits => self.render_habits(insights, &palette),
+                    Section::Habits => self.render_habits(insights, &palette, cx),
                 })
                 .into_any_element(),
             _ => div().flex_1().into_any_element(),
@@ -983,235 +1002,286 @@ fn open_session(index: usize, row: &SessionRow, palette: &Palette) -> impl IntoE
     )
 }
 
-/// The labels of the x axis: the first day, the middle one and today.
-fn x_axis(start: NaiveDate, days: usize, palette: &Palette) -> Div {
-    let middle = start + Duration::days((days / 2) as i64);
-    h_flex()
-        .pl(px(AXIS_WIDTH + 10.0))
-        .justify_between()
-        .text_size(px(11.0))
-        .text_color(palette.fg_subtle)
-        .child(short_date(start))
-        .child(short_date(middle))
-        .child(t!("usage.today"))
+/// The top of a y axis for values up to `max`: twice a round step (1, 1.5, 2, 2.5, 3, 4, 5, 6 or
+/// 8 times a power of ten), so the middle label is round too. 1 for no values.
+fn axis_top(max: f64) -> f64 {
+    if max <= 0.0 || !max.is_finite() {
+        return 1.0;
+    }
+    let half = max / 2.0;
+    let magnitude = 10_f64.powf(half.log10().floor());
+    let step = [1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0]
+        .into_iter()
+        .map(|factor| factor * magnitude)
+        .find(|step| *step >= half)
+        .unwrap_or(10.0 * magnitude);
+    step * 2.0
 }
 
-fn y_axis(top: String, middle: String, palette: &Palette) -> Div {
+/// A y axis from 0 to `top`, labeled at 0, the middle and the top.
+fn axis(top: f64, label: impl Fn(f64) -> String) -> ChartAxis {
+    ChartAxis::new(
+        top,
+        [label(0.0), label(top / 2.0), label(top)].map(SharedString::from),
+    )
+}
+
+/// The labels of the x axis of a chart of `days` days: the first day, the middle one and today.
+fn day_labels(start: NaiveDate, days: usize) -> [SharedString; 3] {
+    let middle = start + Duration::days((days.saturating_sub(1) / 2) as i64);
+    [
+        short_date(start).into(),
+        short_date(middle).into(),
+        t!("usage.today").into_owned().into(),
+    ]
+}
+
+/// The slot of a chart that grows with the window: the room left in the section, at least
+/// [`CHART_MIN_HEIGHT`]. The chart is laid out of the flow, so the slot's height comes from the
+/// section, never from the chart; the canvas measures it and draws one more frame only when it
+/// changed, as Postino's load test chart.
+fn chart_slot(room: &Rc<Cell<f32>>, chart: TimeSeriesChart) -> Div {
+    let room = room.clone();
+    div()
+        .relative()
+        .flex_1()
+        .min_h(px(CHART_MIN_HEIGHT))
+        .child(
+            canvas(
+                move |bounds, window, _| {
+                    let height = f32::from(bounds.size.height);
+                    if (room.get() - height).abs() > 0.5 {
+                        room.set(height);
+                        window.refresh();
+                    }
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .size_full(),
+        )
+        .child(div().absolute().top_0().left_0().right_0().child(chart))
+}
+
+/// A chart with its title and legend, taking its share of the room left.
+fn chart_block(title: Div, slot: Div) -> Div {
     v_flex()
-        .w(px(AXIS_WIDTH))
-        .flex_none()
-        .h(px(CHART_HEIGHT))
-        .justify_between()
-        .items_end()
-        .text_size(px(11.0))
-        .text_color(palette.fg_subtle)
-        .child(top)
-        .child(middle)
-        .child("0")
+        .flex_1()
+        .min_w_0()
+        .gap(px(8.0))
+        .child(title)
+        .child(slot)
 }
 
 /// The cost up to each day of the period, against the period before (dashed).
-fn cost_chart(insights: &Insights, start: NaiveDate, palette: &Palette) -> impl IntoElement {
+fn cost_chart(
+    insights: &Insights,
+    start: NaiveDate,
+    room: &Rc<Cell<f32>>,
+    surface: Hsla,
+    palette: &Palette,
+) -> Div {
     let spend = &insights.spend;
-    let current = spend.cumulative.clone();
-    let previous = spend.previous_cumulative.clone();
-    let top = current
-        .iter()
-        .chain(previous.iter().flatten())
-        .copied()
-        .fold(0.0_f64, f64::max)
-        .max(1.0);
-    let colors = series(palette);
-    let (line, before, hover, grid) = (
-        colors[0],
-        palette.fg_subtle,
-        palette.hover,
-        palette.tab_divider(),
+    let current: Arc<[f64]> = spend.cumulative.clone().into();
+    let previous: Option<Arc<[f64]>> = spend.previous_cumulative.clone().map(Into::into);
+    let top = axis_top(
+        current
+            .iter()
+            .chain(previous.iter().flat_map(|values| values.iter()))
+            .copied()
+            .fold(0.0_f64, f64::max),
     );
+    let (line, before) = (series(palette)[0], palette.fg_subtle);
     let mut items = vec![(t!("usage.this_period").into_owned(), line, true)];
-    if previous.is_some() {
-        items.push((t!("usage.previous_period").into_owned(), before, true));
-    }
-    let mut columns = h_flex().absolute().top_0().left_0().size_full();
-    for (index, value) in current.iter().enumerate() {
-        let date = start + Duration::days(index as i64);
-        let mut tip = format!("{} · {}", short_date(date), money(*value));
-        if let Some(before) = previous.as_ref().and_then(|p| p.get(index)) {
-            tip.push_str(&format!(" · {} {}", t!("usage.before"), money(*before)));
-        }
-        columns = columns.child(with_tooltip(
-            div()
-                .id(("usage-cost", index))
-                .flex_1()
-                .h_full()
-                .hover(move |style| style.bg(hover)),
-            tip,
-        ));
-    }
-    let lines = canvas(|_, _, _| (), {
-        let current = current.clone();
-        move |bounds, _, window, _| {
-            let width = f32::from(bounds.size.width);
-            let height = f32::from(bounds.size.height);
-            let count = current.len().max(1) as f32;
-            let at = |index: usize, value: f64| {
-                point(
-                    bounds.origin.x + px((index as f32 + 0.5) / count * width),
-                    bounds.origin.y + px(height - (value / top).clamp(0.0, 1.0) as f32 * height),
-                )
-            };
-            let mut draw = |values: &[f64], color: Hsla, dashed: bool| {
-                if values.len() < 2 {
-                    return;
-                }
-                let mut path = if dashed {
-                    PathBuilder::stroke(px(2.0)).dash_array(&[px(5.0), px(4.0)])
-                } else {
-                    PathBuilder::stroke(px(2.0))
-                };
-                path.move_to(at(0, values[0]));
-                for (index, value) in values.iter().enumerate().skip(1) {
-                    path.line_to(at(index, *value));
-                }
-                if let Ok(path) = path.build() {
-                    window.paint_path(path, color);
-                }
-            };
-            if let Some(previous) = previous.as_ref() {
-                draw(previous, before, true);
+    let count = current.len().max(2);
+    let mut chart = TimeSeriesChart::new("usage-cost-chart", count)
+        .height(room.get().max(CHART_MIN_HEIGHT))
+        .surface(surface)
+        .left_axis(axis(top, |value| {
+            if value == 0.0 {
+                "$0".to_string()
+            } else {
+                axis_money(value)
             }
-            draw(&current, line, false);
-        }
-    })
-    .absolute()
-    .top_0()
-    .left_0()
-    .size_full();
-    v_flex()
-        .gap(px(8.0))
-        .min_w_0()
-        .child(legend_title(
-            t!("usage.cost_chart"),
-            legend(items, palette),
-            palette,
-        ))
-        .child(
-            h_flex()
-                .gap(px(10.0))
-                .child(y_axis(axis_money(top), axis_money(top / 2.0), palette))
-                .child(
-                    div()
-                        .relative()
-                        .flex_1()
-                        .min_w_0()
-                        .h(px(CHART_HEIGHT))
-                        .border_b_1()
-                        .border_color(palette.border)
-                        .child(
-                            div()
-                                .absolute()
-                                .top_0()
-                                .left_0()
-                                .right_0()
-                                .h(px(CHART_HEIGHT / 2.0))
-                                .border_t_1()
-                                .border_b_1()
-                                .border_color(grid),
-                        )
-                        .child(lines)
-                        .child(columns),
-                ),
-        )
-        .child(x_axis(start, current.len(), palette))
+        }))
+        .x_labels(day_labels(start, current.len()))
+        .time_label(move |index| short_date(start + Duration::days(index as i64)).into());
+    if let Some(previous) = previous {
+        items.push((t!("usage.previous_period").into_owned(), before, true));
+        chart = chart.series(
+            ChartSeries::new(t!("usage.previous_period"), before, previous)
+                .style(SeriesStyle::dashed(2.0, 5.0, 4.0))
+                .format(|value| money(value).into())
+                .tooltip_order(1),
+        );
+    }
+    chart = chart.series(
+        ChartSeries::new(t!("usage.this_period"), line, current)
+            .style(SeriesStyle::line(2.25))
+            .format(|value| money(value).into()),
+    );
+    chart_block(
+        legend_title(t!("usage.cost_chart"), legend(items, palette), palette),
+        chart_slot(room, chart),
+    )
 }
 
-/// Where the tokens of each day come from: cache reads, cache writes, fresh input and output.
-fn mix_chart(insights: &Insights, start: NaiveDate, palette: &Palette) -> impl IntoElement {
-    let days = &insights.spend.days;
-    let top = days.iter().map(|d| d.total()).max().unwrap_or(0).max(1);
-    let colors = series(palette);
-    let hover = palette.hover;
-    let items = vec![
-        (t!("usage.cache_read").into_owned(), colors[0], false),
-        (t!("usage.cache_write").into_owned(), colors[1], false),
-        (t!("usage.fresh_input").into_owned(), colors[2], false),
-        (t!("usage.output").into_owned(), colors[3], false),
+/// The kinds of tokens of the daily chart, in the order of its legend.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TokenKind {
+    CacheRead,
+    CacheWrite,
+    Fresh,
+    Output,
+}
+
+impl TokenKind {
+    const ALL: [TokenKind; 4] = [
+        TokenKind::CacheRead,
+        TokenKind::CacheWrite,
+        TokenKind::Fresh,
+        TokenKind::Output,
     ];
-    let mut bars = h_flex()
-        .flex_1()
-        .min_w_0()
-        .h(px(CHART_HEIGHT))
-        .gap(px(2.0))
-        .items_end()
-        .border_b_1()
-        .border_color(palette.border);
-    for (index, day) in days.iter().enumerate() {
-        let total = day.total();
-        let scale = CHART_HEIGHT / top as f32;
-        let part = |value: u64| value as f64 / total.max(1) as f64 * 100.0;
-        let tip = format!(
-            "{} · {} · {} · {}: {:.0} % · {}: {:.0} % · {}: {:.1} % · {}: {:.1} %",
-            short_date(day.date),
-            tterm_usage::compact(total),
-            money(day.cost),
-            t!("usage.cache_read"),
-            part(day.cache_read),
-            t!("usage.cache_write"),
-            part(day.cache_write),
-            t!("usage.fresh_input"),
-            part(day.fresh),
-            t!("usage.output"),
-            part(day.output),
-        );
-        // At least a pixel for a kind that has tokens, so a thin one still shows.
-        let segment = |value: u64, color: Hsla| {
-            let height = if value == 0 {
-                0.0
-            } else {
-                (value as f32 * scale).max(1.0)
-            };
-            div()
-                .w_full()
-                .flex_none()
-                .h(px(height))
-                .rounded(px(1.5))
-                .bg(color)
-        };
-        bars = bars.child(with_tooltip(
-            v_flex()
-                .id(("usage-mix", index))
-                .flex_1()
-                .min_w_0()
-                .h_full()
-                .justify_end()
-                .gap(px(1.0))
-                .hover(move |style| style.bg(hover))
-                .child(segment(day.output, colors[3]))
-                .child(segment(day.fresh, colors[2]))
-                .child(segment(day.cache_write, colors[1]))
-                .child(segment(day.cache_read, colors[0])),
-            tip,
-        ));
+
+    fn label(self) -> String {
+        match self {
+            TokenKind::CacheRead => t!("usage.cache_read"),
+            TokenKind::CacheWrite => t!("usage.cache_write"),
+            TokenKind::Fresh => t!("usage.fresh_input"),
+            TokenKind::Output => t!("usage.output"),
+        }
+        .into_owned()
     }
-    v_flex()
-        .gap(px(8.0))
-        .min_w_0()
-        .child(legend_title(
-            t!("usage.mix_chart"),
-            legend(items, palette),
-            palette,
-        ))
-        .child(
-            h_flex()
-                .gap(px(10.0))
-                .child(y_axis(
-                    tterm_usage::compact(top),
-                    tterm_usage::compact(top / 2),
-                    palette,
-                ))
-                .child(bars),
+
+    fn of(self, day: &tterm_usage::insights::DayMix) -> u64 {
+        match self {
+            TokenKind::CacheRead => day.cache_read,
+            TokenKind::CacheWrite => day.cache_write,
+            TokenKind::Fresh => day.fresh,
+            TokenKind::Output => day.output,
+        }
+    }
+}
+
+impl UsageView {
+    /// The tokens of each day by kind. Cache reads are most of them, so they are an area on the
+    /// left axis and the other kinds lines on a right axis of their own, or else those would lie
+    /// on 0. The legend hides and shows each kind, as Postino's load test chart; with the cache
+    /// reads hidden the other kinds take the left axis.
+    fn tokens_chart(
+        &self,
+        insights: &Insights,
+        start: NaiveDate,
+        surface: Hsla,
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let days: Arc<[tterm_usage::insights::DayMix]> = insights.spend.days.clone().into();
+        let colors = series(palette);
+        let shown = |kind: TokenKind| !self.hidden_kinds[kind as usize];
+        let values = |kind: TokenKind| -> Arc<[f64]> {
+            days.iter().map(|day| kind.of(day) as f64).collect()
+        };
+        let max_of = |kind: TokenKind| days.iter().map(|day| kind.of(day)).max().unwrap_or(0);
+        let read_shown = shown(TokenKind::CacheRead);
+        let others_max = TokenKind::ALL[1..]
+            .iter()
+            .filter(|kind| shown(**kind))
+            .map(|kind| max_of(*kind))
+            .max()
+            .unwrap_or(0);
+        let tokens = |value: f64| tterm_usage::compact(value as u64);
+        let others_side = if read_shown {
+            AxisSide::Right
+        } else {
+            AxisSide::Left
+        };
+        let mut chart = TimeSeriesChart::new("usage-tokens-chart", days.len().max(2))
+            .height(self.rooms[1].get().max(CHART_MIN_HEIGHT))
+            .surface(surface)
+            .x_labels(day_labels(start, days.len()))
+            .time_label({
+                let days = days.clone();
+                move |index| match days.get(index) {
+                    Some(day) => format!(
+                        "{} · {} · {}",
+                        short_date(day.date),
+                        tterm_usage::compact(day.total()),
+                        money(day.cost)
+                    )
+                    .into(),
+                    None => SharedString::default(),
+                }
+            });
+        if read_shown {
+            chart = chart.left_axis(
+                axis(axis_top(max_of(TokenKind::CacheRead) as f64), tokens).label_color(colors[0]),
+            );
+        }
+        if others_max > 0 || !read_shown {
+            let other = axis(axis_top(others_max as f64), tokens);
+            chart = if read_shown {
+                chart.right_axis(other)
+            } else {
+                chart.left_axis(other)
+            };
+        }
+        for (order, kind) in TokenKind::ALL.into_iter().enumerate() {
+            if !shown(kind) {
+                continue;
+            }
+            let color = colors[order];
+            let series = ChartSeries::new(kind.label(), color, values(kind))
+                .format(move |value| tokens(value).into())
+                .tooltip_order(order as i32);
+            chart = chart.series(match kind {
+                TokenKind::CacheRead => {
+                    series.style(SeriesStyle::area(color.opacity(0.22), color.opacity(0.9)))
+                }
+                TokenKind::Output => series.side(others_side).style(SeriesStyle::line(2.25)),
+                _ => series.side(others_side).style(SeriesStyle::line(1.75)),
+            });
+        }
+        let mut toggles = h_flex().gap(px(4.0));
+        for (order, kind) in TokenKind::ALL.into_iter().enumerate() {
+            let color = colors[order];
+            let swatch = if kind == TokenKind::CacheRead {
+                div()
+                    .w(px(10.0))
+                    .h(px(8.0))
+                    .rounded(px(2.0))
+                    .bg(color.opacity(0.25))
+                    .border_t_2()
+                    .border_color(color)
+            } else {
+                div().w(px(10.0)).h(px(2.0)).bg(color)
+            };
+            toggles = toggles.child(
+                h_flex()
+                    .id(("usage-token-kind", order))
+                    .items_center()
+                    .gap(px(6.0))
+                    .h(px(22.0))
+                    .px(px(6.0))
+                    .rounded(px(5.0))
+                    .cursor_pointer()
+                    .text_size(px(11.5))
+                    .text_color(palette.fg_muted)
+                    .when(!shown(kind), |item| item.opacity(0.4))
+                    .hover(|style| style.bg(palette.hover))
+                    .on_click(cx.listener(move |view, _, _, cx| {
+                        view.hidden_kinds[kind as usize] = !view.hidden_kinds[kind as usize];
+                        cx.notify();
+                    }))
+                    .child(swatch)
+                    .child(kind.label()),
+            );
+        }
+        chart_block(
+            legend_title(t!("usage.mix_chart"), toggles, palette),
+            chart_slot(&self.rooms[1], chart),
         )
-        .child(x_axis(start, days.len(), palette))
+    }
 }
 
 /// The columns of the project table: name, share, cost, tokens, tasks, time, trend, last use.
@@ -1667,8 +1737,13 @@ fn calendar(habits: &tterm_usage::insights::Habits, palette: &Palette) -> impl I
         .child(months)
 }
 
-/// The share of each model, week by week.
-fn weekly_models(habits: &tterm_usage::insights::Habits, palette: &Palette) -> impl IntoElement {
+/// The share of each model by week, as lines from 0 to 100 %.
+fn weekly_models(
+    habits: &tterm_usage::insights::Habits,
+    room: &Rc<Cell<f32>>,
+    surface: Hsla,
+    palette: &Palette,
+) -> Div {
     let colors = series(palette);
     let weekly = &habits.weekly;
     let mut names: Vec<String> = weekly.models.clone();
@@ -1685,81 +1760,44 @@ fn weekly_models(habits: &tterm_usage::insights::Habits, palette: &Palette) -> i
     let items = names
         .iter()
         .enumerate()
-        .map(|(index, name)| (name.clone(), color_of(index), false))
+        .map(|(index, name)| (name.clone(), color_of(index), true))
         .collect();
-    let hover = palette.hover;
-    let mut bars = h_flex()
-        .flex_1()
-        .min_w_0()
-        .h(px(WEEKS_HEIGHT))
-        .gap(px(8.0))
-        .border_b_1()
-        .border_color(palette.border);
-    for (index, (monday, shares)) in weekly.weeks.iter().enumerate() {
-        let mut tip = t!("usage.week_of", date = short_date(*monday)).into_owned();
-        let mut bar = v_flex()
-            .id(("usage-week", index))
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .justify_end()
-            .gap(px(1.0))
-            .hover(move |style| style.bg(hover));
-        // The largest model at the bottom, the rest above it.
-        for (model, share) in shares.iter().enumerate().rev() {
-            if *share <= 0.0 {
-                continue;
-            }
-            if let Some(name) = names.get(model) {
-                tip.push_str(&format!(" · {name} {}", percent(*share)));
-            }
-            bar = bar.child(
-                div()
-                    .w_full()
-                    .flex_none()
-                    .h(px((*share as f32 * WEEKS_HEIGHT - 1.0).max(1.0)))
-                    .rounded(px(1.5))
-                    .bg(color_of(model)),
-            );
-        }
-        bars = bars.child(with_tooltip(bar, tip));
+    let mondays: Arc<[NaiveDate]> = weekly.weeks.iter().map(|(monday, _)| *monday).collect();
+    let first = mondays
+        .first()
+        .map(|monday| short_date(*monday))
+        .unwrap_or_default();
+    let mut chart = TimeSeriesChart::new("usage-weeks-chart", mondays.len().max(2))
+        .height(room.get().max(CHART_MIN_HEIGHT))
+        .surface(surface)
+        .left_axis(axis(100.0, |value| format!("{value:.0} %")))
+        .x_labels([
+            SharedString::from(first),
+            t!("usage.this_week").into_owned().into(),
+        ])
+        .time_label(move |index| match mondays.get(index) {
+            Some(monday) => t!("usage.week_of", date = short_date(*monday))
+                .into_owned()
+                .into(),
+            None => SharedString::default(),
+        });
+    for (model, name) in names.iter().enumerate() {
+        let values: Arc<[f64]> = weekly
+            .weeks
+            .iter()
+            .map(|(_, shares)| shares.get(model).copied().unwrap_or(0.0) * 100.0)
+            .collect();
+        chart = chart.series(
+            ChartSeries::new(name.clone(), color_of(model), values)
+                .style(SeriesStyle::line(if model == 0 { 2.25 } else { 1.75 }))
+                .format(|value| percent(value / 100.0).into())
+                .tooltip_order(model as i32),
+        );
     }
-    let first = weekly.weeks.first().map(|(date, _)| short_date(*date));
-    v_flex()
-        .gap(px(8.0))
-        .min_w_0()
-        .child(legend_title(
-            t!("usage.models_by_week"),
-            legend(items, palette),
-            palette,
-        ))
-        .child(
-            h_flex()
-                .gap(px(10.0))
-                .child(
-                    v_flex()
-                        .w(px(AXIS_WIDTH))
-                        .flex_none()
-                        .h(px(WEEKS_HEIGHT))
-                        .justify_between()
-                        .items_end()
-                        .text_size(px(11.0))
-                        .text_color(palette.fg_subtle)
-                        .child("100 %")
-                        .child("50 %")
-                        .child("0"),
-                )
-                .child(bars),
-        )
-        .child(
-            h_flex()
-                .pl(px(AXIS_WIDTH + 10.0))
-                .justify_between()
-                .text_size(px(11.0))
-                .text_color(palette.fg_subtle)
-                .children(first)
-                .child(t!("usage.this_week")),
-        )
+    chart_block(
+        legend_title(t!("usage.models_by_week"), legend(items, palette), palette),
+        chart_slot(room, chart),
+    )
 }
 
 /// A folder as the tables show it: under `~` when it is in the home folder.
@@ -1849,8 +1887,18 @@ fn ago(time: DateTime<Utc>, now: DateTime<Utc>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{axis_money, heat_step, money, short_duration};
+    use super::{axis_money, axis_top, heat_step, money, short_duration};
     use pretty_assertions::assert_eq;
+
+    #[test]
+    fn an_axis_tops_at_twice_a_round_step() {
+        assert_eq!(axis_top(0.0), 1.0);
+        assert_eq!(axis_top(1408.0), 1600.0);
+        assert_eq!(axis_top(498e6), 500e6);
+        assert_eq!(axis_top(230e6), 300e6);
+        assert_eq!(axis_top(7.3), 8.0);
+        assert_eq!(axis_top(100.0), 100.0);
+    }
 
     #[test]
     fn money_keeps_a_few_characters() {

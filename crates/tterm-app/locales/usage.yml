@@ -162,9 +162,6 @@ _version: 2
 "usage.previous_period":
   en: "Before"
   es: "Anterior"
-"usage.before":
-  en: "before"
-  es: "antes"
 "usage.mix_chart":
   en: "Where the tokens come from, by day"
   es: "De dónde salen los tokens, por día"
