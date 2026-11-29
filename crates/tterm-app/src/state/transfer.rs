@@ -54,6 +54,9 @@ pub fn write_marker(dir: &Path) -> std::io::Result<PathBuf> {
     Ok(path)
 }
 
+/// How old a marker is when a tterm that ended during its drag left it behind.
+pub const STALE_MARKER_AGE: std::time::Duration = std::time::Duration::from_secs(60 * 60);
+
 /// Deletes a marker once its drag ended.
 pub fn remove_marker(path: &Path) {
     if let Err(error) = fs::remove_file(path) {

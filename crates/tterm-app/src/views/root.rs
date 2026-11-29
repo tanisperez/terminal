@@ -994,6 +994,11 @@ impl AppView {
                     None => view.move_tab(dragged.index, usize::MAX, cx),
                 },
             ));
+        // Where each tab is painted, for a tab dropped here from another window (#66, J6).
+        self.join
+            .tab_bounds
+            .borrow_mut()
+            .resize(self.tabs.iter().count(), Bounds::default());
         for (index, tab) in self.tabs.iter().enumerate() {
             let active = index == self.tabs.active_index();
             let label = tab.focused.read(cx).label();
@@ -1108,12 +1113,21 @@ impl AppView {
                         view.open_settings(&OpenSettings, window, cx)
                     })),
             ));
+        let bar_bounds = self.join.bar_bounds.clone();
         TitleBar::new()
             .h(px(TAB_BAR_HEIGHT))
             .when(!cfg!(target_os = "macos"), |bar| bar.pl(px(0.0)))
             .bg(bar_bg)
             .border_b_0()
-            .child(row)
+            // Where the bar is, for a tab dropped here from another window (#66, J6): the row
+            // is positioned, so the canvas covers it.
+            .child(
+                row.child(
+                    canvas(move |bounds, _, _| bar_bounds.set(bounds), |_, _, _, _| {})
+                        .absolute()
+                        .size_full(),
+                ),
+            )
     }
 
     /// The arrows that scroll the tab strip a page and the list of every tab, shown while the
@@ -1244,6 +1258,12 @@ impl AppView {
         let accent = palette.accent;
         let dragging =
             self.join.dragging == Some(index) && self.join.pane.is_none() && cx.has_active_drag();
+        // A tab of another window lands at the marked slot: the accent line before this tab, or
+        // after the last one (#66, J6).
+        let count = self.tabs.iter().count();
+        let slot_before = self.join.slot == Some(index);
+        let slot_after = self.join.slot == Some(count) && index + 1 == count;
+        let bounds = self.join.tab_bounds.clone();
         let dragged = DraggedTab {
             index,
             label: label.clone().into(),
@@ -1354,6 +1374,36 @@ impl AppView {
                 },
             ))
             .when(dragging, |tab| tab.opacity(0.4))
+            .when(slot_before || slot_after, |tab| {
+                tab.child(
+                    div()
+                        .absolute()
+                        .top(px(SLOT_MARK_INSET))
+                        .bottom(px(SLOT_MARK_INSET))
+                        .w(px(SLOT_MARK_WIDTH))
+                        .map(|mark| {
+                            if slot_before {
+                                mark.left_0()
+                            } else {
+                                mark.right_0()
+                            }
+                        })
+                        .rounded(px(SLOT_MARK_WIDTH / 2.0))
+                        .bg(accent),
+                )
+            })
+            .child(
+                canvas(
+                    move |tab_bounds, _, _| {
+                        if let Some(at) = bounds.borrow_mut().get_mut(index) {
+                            *at = tab_bounds;
+                        }
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .size_full(),
+            )
             .context_menu(move |menu, _, cx| tab_menu(menu, index, &menu_view, cx))
     }
 }
@@ -1368,6 +1418,11 @@ struct DraggedTab {
     /// Where the pointer grabbed the dragged element, from its top left corner (#64).
     grab: Point<Pixels>,
 }
+
+/// Width of the line that marks where a tab from another window lands in the bar (J6).
+const SLOT_MARK_WIDTH: f32 = 2.0;
+/// Space between that line and the top and bottom of the tab.
+const SLOT_MARK_INSET: f32 = 4.0;
 
 /// Where the pointer sits on the floating tab, at most: over its icon, so a pane grabbed by
 /// its middle does not leave the tab far from the pointer (#64).

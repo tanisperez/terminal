@@ -135,6 +135,10 @@ fn main() -> ExitCode {
                 log::info!("deleted {removed} pasted images older than {days} days");
             }
         }
+        // Markers of tab drags a tterm closed in the middle of (#65).
+        if let Some(dir) = state::transfer::drag_dir() {
+            state::images::prune_older(&dir, state::transfer::STALE_MARKER_AGE);
+        }
     });
 
     let app = window::application();

@@ -17,7 +17,7 @@
 //! the same preview and, on the drop, takes the tab from the source window. The source hears the
 //! end of the drag and opens a new window when no window took it.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
@@ -38,6 +38,14 @@ const PREVIEW_INSET: f32 = 6.0;
 pub(super) struct TabDrop {
     pub terminal: Entity<TerminalView>,
     pub side: Side,
+}
+
+/// Where a tab dragged from another window would land: next to a pane (J3), or as a tab at a
+/// slot of the bar (#66, J6).
+#[derive(Clone, PartialEq)]
+pub(super) enum Landing {
+    Pane(TabDrop),
+    Bar(usize),
 }
 
 /// The view of every window of tterm, to find the one under a tab dragged out of its window.
@@ -63,6 +71,13 @@ pub(super) struct JoinState {
     external: Option<WeakEntity<AppView>>,
     /// Where the panes of the active tab were painted, in the window.
     pub panes_bounds: Rc<Cell<Bounds<Pixels>>>,
+    /// The slot of the bar marked for a tab dragged from another window (#66, J6).
+    pub slot: Option<usize>,
+    /// Where each tab of the bar was painted, in the window, by index.
+    pub tab_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
+    /// Where the bar was painted, in the window: not at its top edge where the window draws
+    /// its own shadow (Wayland).
+    pub bar_bounds: Rc<Cell<Bounds<Pixels>>>,
 }
 
 /// A tab, or one of its panes, in a drag of the system between windows (#65).
@@ -350,19 +365,69 @@ impl AppView {
         cx.notify();
     }
 
-    /// Takes a tab dragged from another window and drops it at `drop` (J3).
+    /// Takes a tab dragged from another window and puts it where it landed: next to a pane (J3)
+    /// or as a tab of the bar (#66, J6). This window comes to the front.
     fn receive_tab(
         &mut self,
         tab: Tab,
-        drop: TabDrop,
+        landing: Landing,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         for terminal in tab.terminals() {
             self.watch_terminal(&terminal, window, cx);
         }
-        self.insert_tab(tab, drop, window, cx);
+        match landing {
+            Landing::Pane(drop) => self.insert_tab(tab, drop, window, cx),
+            Landing::Bar(slot) => {
+                self.tabs.insert(slot, tab);
+                self.focus_active(window, cx);
+                cx.notify();
+            }
+        }
         window.activate_window();
+    }
+
+    /// Where a tab of another window dropped at `position`, in this window, would land: on the
+    /// bar, at the slot nearest the pointer, or on the pane under it.
+    fn landing_at(&self, position: Point<Pixels>, cx: &App) -> Option<Landing> {
+        if self.join.bar_bounds.get().contains(&position) {
+            let tabs: Vec<(f32, f32)> = self
+                .join
+                .tab_bounds
+                .borrow()
+                .iter()
+                .map(|b| (f32::from(b.left()), f32::from(b.size.width)))
+                .collect();
+            let slot = crate::state::tabs::drop_slot(f32::from(position.x), &tabs);
+            return Some(Landing::Bar(slot));
+        }
+        self.drop_at(position, cx).map(Landing::Pane)
+    }
+
+    /// Shows where a tab of another window would land, or nothing.
+    fn show_landing(&mut self, landing: Option<Landing>, cx: &mut Context<Self>) {
+        let (drop, slot) = match landing {
+            Some(Landing::Pane(drop)) => (Some(drop), None),
+            Some(Landing::Bar(slot)) => (None, Some(slot)),
+            None => (None, None),
+        };
+        if self.join.drop != drop || self.join.slot != slot {
+            self.join.drop = drop;
+            self.join.slot = slot;
+            cx.notify();
+        }
+    }
+
+    /// Takes the landing shown for a tab of another window, clearing its mark.
+    fn take_landing(&mut self, cx: &mut Context<Self>) -> Option<Landing> {
+        let landing = match (self.join.drop.take(), self.join.slot.take()) {
+            (Some(drop), _) => Some(Landing::Pane(drop)),
+            (None, Some(slot)) => Some(Landing::Bar(slot)),
+            (None, None) => None,
+        };
+        cx.notify();
+        landing
     }
 
     /// A tab of this window is dragged outside it, at `position` in the window: finds the window
@@ -381,21 +446,15 @@ impl AppView {
                 .as_ref()
                 .is_none_or(|new| new.entity_id() != old.entity_id())
         {
-            let _ = old.update(cx, |view, cx| {
-                view.join.drop = None;
-                cx.notify();
-            });
+            let _ = old.update(cx, |view, cx| view.show_landing(None, cx));
         }
         let Some((_, view, origin)) = found else {
             return false;
         };
         let local = screen - origin;
         let _ = view.update(cx, |view, cx| {
-            let drop = view.drop_at(local, cx);
-            if view.join.drop != drop {
-                view.join.drop = drop;
-                cx.notify();
-            }
+            let landing = view.landing_at(local, cx);
+            view.show_landing(landing, cx);
         });
         self.join.external = Some(view);
         true
@@ -413,10 +472,7 @@ impl AppView {
         let Some(target) = self.join.external.take().and_then(|view| view.upgrade()) else {
             return false;
         };
-        let Some(drop) = target.update(cx, |view, cx| {
-            cx.notify();
-            view.join.drop.take()
-        }) else {
+        let Some(landing) = target.update(cx, |view, cx| view.take_landing(cx)) else {
             return false;
         };
         let Some(handle) = cx
@@ -434,7 +490,7 @@ impl AppView {
         log::info!("moving a tab or a pane into a pane of another window");
         cx.defer(move |cx| {
             let _ = handle.update(cx, |_, window, cx| {
-                target.update(cx, |view, cx| view.receive_tab(tab, drop, window, cx));
+                target.update(cx, |view, cx| view.receive_tab(tab, landing, window, cx));
             });
         });
         true
@@ -453,27 +509,20 @@ impl AppView {
         {
             return;
         }
-        let drop = self.drop_at(event.event.position, cx);
-        if self.join.drop != drop {
-            self.join.drop = drop;
-            cx.notify();
-        }
+        let landing = self.landing_at(event.event.position, cx);
+        self.show_landing(landing, cx);
     }
 
     /// A drag of the system left this window: its preview goes.
     pub(super) fn leave_transfer(&mut self, cx: &mut Context<Self>) {
-        if self.join.drop.take().is_some() {
-            cx.notify();
-        }
+        self.show_landing(None, cx);
     }
 
     /// A drag of the system was dropped on this window: a tab of another window over a pane
-    /// joins it there (#65, J3). Without a pane under it, no window takes the tab and its own
-    /// window opens a new one when the drag ends.
+    /// joins it there (#65, J3), and over the bar it becomes a tab (#66, J6). Elsewhere no
+    /// window takes the tab and its own window opens a new one when the drag ends.
     fn receive_transfer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let drop = self.join.drop.take();
-        cx.notify();
-        let Some(drop) = drop else {
+        let Some(landing) = self.take_landing(cx) else {
             return;
         };
         let Some(transfer) = cx.global_mut::<Transfers>().0.as_mut() else {
@@ -498,7 +547,7 @@ impl AppView {
                 .flatten();
             if let Some(tab) = tab {
                 let _ = target_window.update(cx, |_, window, cx| {
-                    target.update(cx, |view, cx| view.receive_tab(tab, drop, window, cx))
+                    target.update(cx, |view, cx| view.receive_tab(tab, landing, window, cx))
                 });
             }
         });
@@ -600,6 +649,8 @@ impl AppView {
         self.join = JoinState {
             panes_bounds: self.join.panes_bounds.clone(),
             alt: self.join.alt,
+            tab_bounds: self.join.tab_bounds.clone(),
+            bar_bounds: self.join.bar_bounds.clone(),
             ..JoinState::default()
         };
         self.move_pane_to_tab(terminal, window, cx);
@@ -748,10 +799,7 @@ impl AppView {
     /// A tab dragged out of this window came back: the window it was over drops its preview.
     pub(super) fn leave_external(&mut self, cx: &mut Context<Self>) {
         if let Some(old) = self.join.external.take() {
-            let _ = old.update(cx, |view, cx| {
-                view.join.drop = None;
-                cx.notify();
-            });
+            let _ = old.update(cx, |view, cx| view.show_landing(None, cx));
         }
     }
 }

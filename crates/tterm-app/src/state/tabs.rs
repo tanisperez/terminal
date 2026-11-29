@@ -67,6 +67,14 @@ impl<T> Tabs<T> {
         self.active = self.tabs.len() - 1;
     }
 
+    /// Adds a tab at `slot`, 0 before the first and the number of tabs after the last, and
+    /// activates it: a tab dropped on the bar of another window (#66, design J6).
+    pub fn insert(&mut self, slot: usize, tab: T) {
+        let at = slot.min(self.tabs.len());
+        self.tabs.insert(at, tab);
+        self.active = at;
+    }
+
     /// Removes the tab at `index` and returns it. The active tab stays the same one when another
     /// tab closes; when the active one closes, the one that took its place (or the previous, at
     /// the end) becomes active.
@@ -143,6 +151,15 @@ impl<T> Tabs<T> {
     pub fn position(&self, matches: impl Fn(&T) -> bool) -> Option<usize> {
         self.tabs.iter().position(matches)
     }
+}
+
+/// The slot of the bar a tab dropped at `x` takes (#66, design J6): before the first tab whose
+/// middle is past `x`, or after the last. `tabs` are the left edges and widths of the tabs, in
+/// order.
+pub fn drop_slot(x: f32, tabs: &[(f32, f32)]) -> usize {
+    tabs.iter()
+        .take_while(|(left, width)| left + width / 2.0 <= x)
+        .count()
 }
 
 /// The label of a tab: the title the program set, or else the shell and the folder it is in
@@ -315,6 +332,28 @@ mod tests {
             vec!['a', 'b', 'c']
         );
         assert_eq!(tabs.active_index(), 2);
+    }
+
+    #[test]
+    fn a_tab_inserted_at_a_slot_lands_there_and_is_active() {
+        let mut tabs = tabs(&["a", "b"]);
+        tabs.insert(1, "x");
+        assert_eq!(names(&tabs), vec!["a", "x", "b"]);
+        assert_eq!(tabs.active_index(), 1);
+        tabs.insert(9, "y");
+        assert_eq!(names(&tabs), vec!["a", "x", "b", "y"]);
+        assert_eq!(tabs.active_index(), 3);
+    }
+
+    #[test]
+    fn the_drop_slot_is_the_gap_nearest_the_pointer() {
+        let bar = [(8.0, 140.0), (150.0, 140.0)];
+        assert_eq!(drop_slot(10.0, &bar), 0);
+        assert_eq!(drop_slot(100.0, &bar), 1);
+        assert_eq!(drop_slot(200.0, &bar), 1);
+        assert_eq!(drop_slot(240.0, &bar), 2);
+        assert_eq!(drop_slot(600.0, &bar), 2);
+        assert_eq!(drop_slot(50.0, &[]), 0);
     }
 
     #[test]

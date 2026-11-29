@@ -37,7 +37,11 @@ pub fn save(dir: &Path, bytes: &[u8], extension: &str) -> std::io::Result<PathBu
 
 /// Deletes the files of `dir` older than `days`, returning how many went.
 pub fn prune(dir: &Path, days: u32) -> usize {
-    let max_age = Duration::from_secs(u64::from(days) * 24 * 60 * 60);
+    prune_older(dir, Duration::from_secs(u64::from(days) * 24 * 60 * 60))
+}
+
+/// Deletes the files of `dir` older than `max_age`, returning how many went.
+pub fn prune_older(dir: &Path, max_age: Duration) -> usize {
     let Ok(entries) = fs::read_dir(dir) else {
         return 0;
     };

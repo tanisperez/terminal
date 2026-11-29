@@ -63,7 +63,8 @@ Expo/React Native conventions here.
   middle half; one, several and too many tabs), K1 the shortcuts on F1, N1 what's new, H3 to H5
   the usage screen (spend, projects, habits); for 0.4.0, a proposal under review: J1 to J4 a tab
   dropped on a terminal joins it as a pane (#56), J5 a pane moved back to a tab or window (#57);
-  for 0.5.0, F4 the translucent background (#63).
+  for 0.5.0, F4 the translucent background (#63), J6 a tab or pane dropped on the bar of
+  another window (#66).
 - The tab bar is the title bar and always shows, with one tab too (A4, U, decided on
   2026-11-23). A single tab has no close button: closing it is closing the window. The grid is
   centered across and starts at the top, under the bar (A4, C).
@@ -130,7 +131,10 @@ Expo/React Native conventions here.
   are, a drag that leaves its window becomes a drag of the system carrying a marker file in
   `~/.cache/tterm/drag/` (#65, `state/transfer.rs`): the window it passes over shows the
   preview and takes the tab on the drop, and the source window opens a new one when no window
-  took it. A marker is never typed into a terminal as a dropped file. The pane menu moves a pane to a new tab or window, and
+  took it. A marker is never typed into a terminal as a dropped file, and markers older than an
+  hour go at startup. Over the bar of another window it becomes a tab there, at the slot an
+  accent line marks (#66, J6), a pane too. The bar and its tabs are found by where they were
+  painted: on Wayland the window draws a margin for its shadow around them. The pane menu moves a pane to a new tab or window, and
   so does dragging a pane with Alt held (J5): over another pane it joins it, on the bar it
   opens a tab, outside the window it joins the window under it or opens a new one.
 
