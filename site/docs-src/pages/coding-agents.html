@@ -18,10 +18,17 @@ description: How Tanis Terminal helps with coding agents such as Claude Code: sc
 <p>A profile with a folder and a startup command opens a tab with the agent already running there, for example a profile named <code>claude · telaio</code> with the folder <code>~/dev/telaio</code> and the command <code>claude</code>. Give it a shortcut and it is one key away. See <a href="tabs-and-profiles.html#your-own-profiles">Your own profiles</a>.</p>
 
 <h2>Agent usage</h2>
-<p>The chart button in the bar opens the usage of Claude Code: input and output tokens, tasks and active time for the last 7, 30 or 90 days or all of them, a bar per day and the share of each model. On the left, the tabs where it runs now. <kbd>Esc</kbd> goes back to the terminal.</p>
+<p>The chart button in the bar, or <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>A</kbd> (<kbd>Cmd</kbd> <kbd>Shift</kbd> <kbd>A</kbd> on macOS), opens the usage of Claude Code for the last 7, 30 or 90 days or all of them, in three sections. <kbd>Esc</kbd> goes back to the terminal.</p>
+<ul>
+    <li><strong>Spend:</strong> the tokens, the cost at API prices, the share read from the cache and the tasks; the cost day by day against the period before, and the tokens of each day by kind. On the left, the 5-hour block and the context of the tabs where Claude Code runs now.</li>
+    <li><strong>Projects:</strong> the cost, tokens, tasks and time of each folder, and the latest sessions with their peak context.</li>
+    <li><strong>Habits:</strong> when the agents work, by hour and weekday, the days with agents and the share of each model by week.</li>
+</ul>
+<p>Hover a chart to see the values of a day, including what that day cost on its own. Drag over a chart to select a stretch of days and see its cost and tokens; <strong>Clear</strong> removes the selection. The legend of the tokens chart hides and shows each kind.</p>
 <ul>
     <li>The numbers come from Claude Code's logs on your computer (<code>~/.claude/projects</code>). Only the usage figures are read, never the content of your sessions, and nothing is sent anywhere.</li>
-    <li>Input tokens include the ones read from and written to the cache; the tooltip of each bar breaks them down.</li>
+    <li>Input tokens include the ones read from and written to the cache; the tokens chart breaks them down. Writes to the 1-hour cache are priced at twice the input, those to the 5-minute cache at 1.25 times.</li>
+    <li>Claude Code deletes its logs older than <code>cleanupPeriodDays</code>, 30 days by default. When the logs do not reach back to the start of the period before, there is no comparison with it. A larger <code>cleanupPeriodDays</code> in <code>~/.claude/settings.json</code> keeps more.</li>
     <li>On Windows, the logs of the WSL distributions that are running count too.</li>
     <li>The tabs where it runs now are found on Linux, Windows and macOS. In a WSL tab, Claude Code runs inside the distribution, where Windows cannot see it: such a tab is not listed yet.</li>
     <li>Other agents are not counted yet.</li>

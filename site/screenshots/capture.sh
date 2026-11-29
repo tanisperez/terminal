@@ -172,8 +172,9 @@ step_profiles() {
 step_usage() {
     settings "$1"
     launch TTERM_DEMO_CLAUDE=1 -- "$HOME_DIR/dev/terminal"
-    # The usage button: the screen lists the tabs running the (fake) agent when it opens.
-    click 1600 65
+    # The usage button, before the shortcuts and settings buttons: the screen lists the tabs
+    # running the (fake) agent when it opens.
+    click 1555 65
     sleep 2
     shot usage "$1"
     quit_app
