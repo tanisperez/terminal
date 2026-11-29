@@ -1118,6 +1118,19 @@ impl AppView {
                     ),
             ))
             .child(no_drag(
+                bar_button("shortcuts", IconName::Keyboard, palette)
+                    .mt(px(BAR_BUTTON_TOP))
+                    .mr(px(2.0))
+                    .tooltip(|window, cx| {
+                        Tooltip::new(SharedString::from(t!("shortcuts.open")))
+                            .action(&OpenShortcuts, Some(CONTEXT))
+                            .build(window, cx)
+                    })
+                    .on_click(cx.listener(|view, _, window, cx| {
+                        view.open_shortcuts(&OpenShortcuts, window, cx)
+                    })),
+            ))
+            .child(no_drag(
                 bar_button("settings", IconName::Settings, palette)
                     .mt(px(BAR_BUTTON_TOP))
                     .mr(px(6.0))

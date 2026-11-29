@@ -1,5 +1,8 @@
 # The keyboard shortcuts cheat sheet (state/shortcuts.rs), opened with F1.
 _version: 2
+"shortcuts.open":
+  en: "Keyboard shortcuts"
+  es: "Atajos de teclado"
 "shortcuts.group.tabs":
   en: "Tabs"
   es: "Pestañas"

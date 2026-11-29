@@ -60,7 +60,7 @@ Expo/React Native conventions here.
   (start folder, opacity), F3 colors, P2 profile order, S1 split panes, X1 moving a tab to a new
   window, A5 the tab tooltip, T2 Nerd Font icons and the font select; for 0.3.0, A9 the tabs
   (bar #1b1c22, the active tab black and joined to the terminal with the accent line over its
-  middle half; one, several and too many tabs), K1 the shortcuts on F1, N1 what's new, H3 to H5
+  middle half; one, several and too many tabs), K1 the shortcuts on F1 (K2 its button in the bar), N1 what's new, H3 to H5
   the usage screen (spend, projects, habits); for 0.4.0, a proposal under review: J1 to J4 a tab
   dropped on a terminal joins it as a pane (#56), J5 a pane moved back to a tab or window (#57);
   for 0.5.0, F4 the translucent background (#63), J6 a tab or pane dropped on the bar of
@@ -177,7 +177,8 @@ last version that ran is `last-version.txt` in the config folder. A stable relea
 notes (a test fails without them).
 
 The keyboard shortcuts cheat sheet (F1, `Cmd+Shift+/` on macOS) is telaio's, listing
-`state/shortcuts.rs`: a new binding gets a row there. It has no button, as decided on 2026-11-25.
+`state/shortcuts.rs`: a new binding gets a row there. A keyboard button in the bar, between
+the usage and the settings buttons, opens it too (#69, design K2, decided on 2026-11-29).
 
 How keys reach the shell: gpui's key bindings first (the app's shortcuts), then
 `TerminalView::on_key_down` for keys without text (Enter, arrows, Ctrl and Alt combinations),
