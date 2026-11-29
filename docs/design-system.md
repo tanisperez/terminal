@@ -66,6 +66,10 @@ The 16 ANSI colors of the dark theme are kitty's: `#000000 #cc0403 #19cb00 #cecb
 - **F, Settings**: telaio's Settings dialog. General: theme (Dark, Light, System), font and size,
   cursor (Block, Bar, Underline), paste images, language. About: version, libghostty-vt
   version, privacy line.
+- **F4, Settings > translucent background**: the opacity slider (30 % to 100 %), blur (a switch,
+  or Windows 11's materials None, Acrylic, Mica and Mica Alt), cells with their own background,
+  and on Linux a note on which compositors blur. Only the terminal is translucent: the tab bar
+  and the active tab stay opaque.
 - **M1, W1, U, profiles menu**: the chevron next to + (only with several profiles) opens every
   profile with its chip (`ProfileColor`: indigo, green, blue, yellow, gray from the palette's
   accent, success, info, warning and fg_subtle), its tag (WSL or the start program), "default"

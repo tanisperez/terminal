@@ -127,5 +127,38 @@ _version: 2
   en: "Background opacity"
   es: "Opacidad del fondo"
 "settings.opacity.description":
-  en: "Below 100 % what is behind the window shows through. Text stays opaque."
-  es: "Por debajo de 100 % se ve lo que hay detrás. El texto sigue opaco."
+  en: "Below 100 % what is behind the terminal shows through. Text and the tab bar stay opaque."
+  es: "Por debajo de 100 % se ve lo que hay detrás del terminal. El texto y la barra siguen opacos."
+"settings.translucent":
+  en: "Translucent background"
+  es: "Fondo translúcido"
+"settings.blur.label":
+  en: "Blur"
+  es: "Desenfoque"
+"settings.blur.description":
+  en: "Blurs what is behind the terminal."
+  es: "Desenfoca lo que hay detrás del terminal."
+"settings.blur.description_windows":
+  en: "The Windows 11 material behind the terminal."
+  es: "El material de Windows 11 detrás del terminal."
+"settings.blur.none":
+  en: "None"
+  es: "Ninguno"
+"settings.blur.acrylic":
+  en: "Acrylic"
+  es: "Acrílico"
+"settings.blur.mica":
+  en: "Mica"
+  es: "Mica"
+"settings.blur.mica_alt":
+  en: "Mica Alt"
+  es: "Mica Alt"
+"settings.blur.linux_note":
+  en: "Blur needs KDE Plasma or a compositor with ext-background-effect. On X11 and other compositors the background stays translucent, without blur."
+  es: "El desenfoque necesita KDE Plasma o un compositor con ext-background-effect. En X11 y en otros compositores el fondo queda translúcido, sin desenfocar."
+"settings.cell_opacity.label":
+  en: "Cells with their own background"
+  es: "Celdas con fondo propio"
+"settings.cell_opacity.description":
+  en: "The selection and the bars of programs turn translucent too."
+  es: "La selección y las barras de los programas también se aclaran."

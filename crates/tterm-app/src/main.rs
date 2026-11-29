@@ -51,7 +51,7 @@ pub fn open_window(
     saved: Option<WindowState>,
 ) -> bool {
     let mut window_options = window::options(cx, &IDENTITY, WINDOW_SIZES);
-    window_options.window_background = window_background(settings.background_opacity);
+    window_options.window_background = window_background(&settings);
     if bounds.is_some() {
         window_options.window_bounds = bounds;
     }
@@ -269,11 +269,23 @@ fn log_startup(level: LogLevel, from_env: Option<&str>, log_path: Option<&Path>)
     );
 }
 
-/// The window's background for an opacity of the terminal (#31): see-through below 1.0.
-pub fn window_background(opacity: f32) -> gpui_kit::WindowBackgroundAppearance {
-    if opacity < 1.0 {
-        gpui_kit::WindowBackgroundAppearance::Transparent
-    } else {
-        gpui_kit::WindowBackgroundAppearance::Opaque
+/// The window's background for the terminal's opacity and blur (#31, #63): see-through below
+/// 1.0, blurred or with a Windows 11 material when the settings ask. Off Windows, the materials
+/// blur.
+pub fn window_background(
+    settings: &state::settings::Settings,
+) -> gpui_kit::WindowBackgroundAppearance {
+    use gpui_kit::WindowBackgroundAppearance as Appearance;
+    use state::settings::BackgroundBlur;
+    if settings.background_opacity >= 1.0 {
+        return Appearance::Opaque;
+    }
+    match settings.background_blur {
+        BackgroundBlur::None => Appearance::Transparent,
+        BackgroundBlur::Mica if cfg!(target_os = "windows") => Appearance::MicaBackdrop,
+        BackgroundBlur::MicaAlt if cfg!(target_os = "windows") => Appearance::MicaAltBackdrop,
+        BackgroundBlur::Blur | BackgroundBlur::Mica | BackgroundBlur::MicaAlt => {
+            Appearance::Blurred
+        }
     }
 }

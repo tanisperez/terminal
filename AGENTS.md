@@ -29,7 +29,7 @@ Expo/React Native conventions here.
   2026-11-23).
 - License: Apache-2.0, as Postino. Ghostty (MIT) is credited in `NOTICE`.
 - Stack: Rust (edition 2024, stable toolchain) + `gpui-kit` 0.10.0 + telaio (`telaio-ui`,
-  `telaio-app`) pinned to one tag in `[workspace.dependencies]` (`v0.32.0` today).
+  `telaio-app`) pinned to one tag in `[workspace.dependencies]` (`v0.33.0` today).
   `cargo tree -d --depth 0 | grep gpui` must stay empty.
 - Emulator: `ghostty-vt` 0.9 (libghostty-vt 1.0.1). On Linux and Windows MSVC its build script
   compiles libghostty-vt from source with **Zig 0.17** (`pacman -S zig`); macOS and Windows GNU
@@ -62,7 +62,8 @@ Expo/React Native conventions here.
   (bar #1b1c22, the active tab black and joined to the terminal with the accent line over its
   middle half; one, several and too many tabs), K1 the shortcuts on F1, N1 what's new, H3 to H5
   the usage screen (spend, projects, habits); for 0.4.0, a proposal under review: J1 to J4 a tab
-  dropped on a terminal joins it as a pane (#56), J5 a pane moved back to a tab or window (#57).
+  dropped on a terminal joins it as a pane (#56), J5 a pane moved back to a tab or window (#57);
+  for 0.5.0, F4 the translucent background (#63).
 - The tab bar is the title bar and always shows, with one tab too (A4, U, decided on
   2026-11-23). A single tab has no close button: closing it is closing the window. The grid is
   centered across and starts at the top, under the bar (A4, C).
@@ -115,6 +116,13 @@ Expo/React Native conventions here.
   with new tabs inheriting the active tab's folder unless Settings says otherwise (#28); Nerd
   Font icons in the bundled fonts, CaskaydiaCove Nerd Font Mono by default (#35). Each one is
   designed in the Artifact first.
+- Translucent background (#63, design F4, decided on 2026-11-29): only the terminal's content is
+  translucent (`background_opacity`, 30 % to 100 %, a telaio `Slider`); the tab bar and the active
+  tab stay opaque. gpui cannot set a blur radius, so `background_blur` is on or off: a switch on
+  macOS and Linux, and on Windows the material (None, Acrylic, Mica, Mica Alt). gpui does not say
+  whether the compositor blurs, so Linux shows a fixed note (KDE Plasma or
+  `ext-background-effect`). `cell_background_opacity` (on by default) applies the opacity to the
+  cells with their own background and to the selection too.
 - Tabs into panes (#56, #57, designs J1 to J5, `views/root/join.rs`): a tab dragged over a pane
   joins it on the side the pane's diagonals pick (`panes::drop_side`), whole with its own panes.
   Resting the dragged tab still for half a second on another tab opens it. Over another window

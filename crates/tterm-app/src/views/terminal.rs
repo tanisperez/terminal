@@ -145,6 +145,9 @@ pub struct TerminalView {
     paste_images: bool,
     /// Whether the cursor blinks (`cursor_blink`).
     cursor_blink: bool,
+    /// Whether the cells with their own background and the selection take the background's
+    /// opacity (`cell_background_opacity`, #63).
+    cell_background_opacity: bool,
     /// Whether the blinking cursor is in its hidden half.
     blink_hidden: bool,
     /// The blinking that runs while the user types; replaced (and so stopped) on every key.
@@ -277,6 +280,7 @@ impl TerminalView {
             preedit: None,
             paste_images: settings.paste_images,
             cursor_blink: settings.cursor_blink,
+            cell_background_opacity: settings.cell_background_opacity,
             blink_hidden: false,
             _blink: Task::ready(()),
             _reveal: Task::ready(()),
@@ -455,6 +459,7 @@ impl TerminalView {
         self.font_size = size;
         self.paste_images = settings.paste_images;
         self.cursor_blink = settings.cursor_blink;
+        self.cell_background_opacity = settings.cell_background_opacity;
         self.restart_blink(cx);
         if let Err(error) = self.emulator.set_cursor_style(settings.cursor.into()) {
             log::warn!("cursor not changed: {error}");
@@ -1279,6 +1284,11 @@ impl Render for TerminalView {
             family: self.font_family.clone(),
             focused: self.focus.is_focused(window),
             blink_hidden: self.blink_hidden,
+            cell_opacity: if self.cell_background_opacity {
+                crate::theme::palette::background_opacity(cx)
+            } else {
+                1.0
+            },
             link: self.hover_link.clone(),
             indicator: palette.fg_subtle.opacity(0.5),
             preedit: self.preedit.clone(),
@@ -1510,6 +1520,8 @@ struct PaintData {
     focused: bool,
     /// The blinking cursor is in its hidden half.
     blink_hidden: bool,
+    /// The opacity of the cells with their own background and of the selection (#63).
+    cell_opacity: f32,
     /// The link to underline, under the mouse with Ctrl held.
     link: Option<Link>,
     indicator: Hsla,
@@ -1543,7 +1555,7 @@ fn paint_grid(data: &PaintData, bounds: Bounds<Pixels>, window: &mut Window, cx:
                     cell(span.col, row),
                     size(metrics.width * f32::from(span.cells), metrics.height),
                 ),
-                rgb(span.color),
+                rgb(span.color).opacity(data.cell_opacity),
             ));
         }
         for run in &line.runs {

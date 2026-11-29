@@ -66,9 +66,15 @@ pub fn opaque(cx: &App) -> bool {
     background_opacity(cx) >= 1.0
 }
 
-/// The ground of the window and the active tab: the terminal's background, with the opacity.
+/// The terminal's background, with the opacity: the ground of the terminals (#63).
 pub fn terminal_bg(cx: &App) -> Hsla {
-    rgb(scheme(cx).background).opacity(background_opacity(cx))
+    terminal_bg_opaque(cx).opacity(background_opacity(cx))
+}
+
+/// The terminal's background without the opacity: the active tab, which stays opaque with the
+/// rest of the bar (#63).
+pub fn terminal_bg_opaque(cx: &App) -> Hsla {
+    rgb(scheme(cx).background)
 }
 
 /// The terminal's colors, for the mode of the palette.

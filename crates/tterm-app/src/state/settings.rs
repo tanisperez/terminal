@@ -29,10 +29,16 @@ pub const FONT_SIZE_STEP: f32 = 1.0;
 /// The default terminal font size, in points, as kitty's.
 pub const DEFAULT_FONT_SIZE: f32 = 12.0;
 
-/// The opacity of the terminal's background (#31): 1.0 is opaque, the default.
-pub const OPACITY_RANGE: RangeInclusive<f32> = 0.5..=1.0;
+/// The opacity of the terminal's background (#31, #63): 1.0 is opaque, the default.
+pub const OPACITY_RANGE: RangeInclusive<f32> = 0.3..=1.0;
 /// The step of the opacity slider.
 pub const OPACITY_STEP: f32 = 0.05;
+
+/// An opacity on the slider's step and in range, so 0.85 is saved and not 0.85000004.
+pub fn round_opacity(value: f32) -> f32 {
+    let steps = (1.0 / OPACITY_STEP).round();
+    ((value * steps).round() / steps).clamp(*OPACITY_RANGE.start(), *OPACITY_RANGE.end())
+}
 
 /// The default terminal font, bundled with the app (design T).
 pub const DEFAULT_FONT: &str = "CaskaydiaCove Nerd Font Mono";
@@ -115,6 +121,44 @@ impl From<CursorChoice> for tterm_term::CursorStyleChoice {
     }
 }
 
+/// What is behind a translucent terminal (#63, design F4). gpui cannot set a blur radius, so
+/// blur is on or off; Mica and Mica Alt are Windows 11's materials, and blur there is Acrylic.
+/// Off Windows, the materials blur as `Blur` does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BackgroundBlur {
+    /// Plain transparency, the default.
+    #[default]
+    None,
+    /// The system's blur: Acrylic on Windows, a visual effect view on macOS, the compositor's
+    /// on Linux (KDE Plasma or `ext-background-effect`).
+    Blur,
+    /// Windows 11's Mica.
+    Mica,
+    /// Windows 11's Mica Alt.
+    MicaAlt,
+}
+
+impl BackgroundBlur {
+    /// The choices of Windows' segmented control, in its order.
+    pub const WINDOWS: [BackgroundBlur; 4] = [
+        BackgroundBlur::None,
+        BackgroundBlur::Blur,
+        BackgroundBlur::Mica,
+        BackgroundBlur::MicaAlt,
+    ];
+
+    fn parse(text: &str) -> Option<Self> {
+        match text.trim().to_ascii_lowercase().as_str() {
+            "none" => Some(BackgroundBlur::None),
+            "blur" => Some(BackgroundBlur::Blur),
+            "mica" => Some(BackgroundBlur::Mica),
+            "mica_alt" => Some(BackgroundBlur::MicaAlt),
+            _ => None,
+        }
+    }
+}
+
 /// Where a new tab opens (#28, design F2). A profile's own folder wins over both.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -163,8 +207,14 @@ pub struct Settings {
     pub font: String,
     /// The terminal font size, in points, clamped to [`FONT_SIZE_RANGE`].
     pub font_size: f32,
-    /// The opacity of the terminal's background, 0.5 to 1.0; text stays opaque (#31).
+    /// The opacity of the terminal's background, 0.3 to 1.0; text and the tab bar stay opaque
+    /// (#31, #63).
     pub background_opacity: f32,
+    /// What is behind the terminal while it is translucent (#63).
+    pub background_blur: BackgroundBlur,
+    /// Whether the opacity also applies to the cells with their own background and to the
+    /// selection (#63), not only to the default background.
+    pub cell_background_opacity: bool,
     /// The cursor shape.
     pub cursor: CursorChoice,
     /// Whether the cursor blinks while the user types, as kitty's.
@@ -220,6 +270,8 @@ impl Default for Settings {
             font: DEFAULT_FONT.to_string(),
             font_size: DEFAULT_FONT_SIZE,
             background_opacity: 1.0,
+            background_blur: BackgroundBlur::default(),
+            cell_background_opacity: true,
             cursor: CursorChoice::default(),
             cursor_blink: true,
             paste_images: true,
@@ -340,6 +392,15 @@ fn parse_settings(content: &str) -> Settings {
     {
         settings.background_opacity =
             (value as f32).clamp(*OPACITY_RANGE.start(), *OPACITY_RANGE.end());
+    }
+    if let Some(value) = text("background_blur").and_then(BackgroundBlur::parse) {
+        settings.background_blur = value;
+    }
+    if let Some(value) = table
+        .get("cell_background_opacity")
+        .and_then(toml::Value::as_bool)
+    {
+        settings.cell_background_opacity = value;
     }
     if let Some(value) = text("cursor").and_then(CursorChoice::parse) {
         settings.cursor = value;
@@ -499,11 +560,34 @@ mod tests {
         );
         assert_eq!(
             parse_settings("background_opacity = 0.1").background_opacity,
-            0.5
+            0.3
         );
         assert_eq!(
             parse_settings("background_opacity = 1").background_opacity,
             1.0
+        );
+    }
+
+    #[test]
+    fn the_opacity_rounds_to_the_slider_step() {
+        assert_eq!(round_opacity(0.849_999), 0.85);
+        assert_eq!(round_opacity(0.05 * 17.0), 0.85);
+        assert_eq!(round_opacity(0.1), 0.3);
+        assert_eq!(round_opacity(1.2), 1.0);
+    }
+
+    #[test]
+    fn the_background_blur_and_the_cells_read_with_defaults() {
+        let settings = parse_settings("");
+        assert_eq!(settings.background_blur, BackgroundBlur::None);
+        assert!(settings.cell_background_opacity);
+        let settings =
+            parse_settings("background_blur = \"mica_alt\"\ncell_background_opacity = false");
+        assert_eq!(settings.background_blur, BackgroundBlur::MicaAlt);
+        assert!(!settings.cell_background_opacity);
+        assert_eq!(
+            parse_settings("background_blur = \"frosted\"").background_blur,
+            BackgroundBlur::None
         );
     }
 
@@ -544,6 +628,8 @@ mod tests {
             font: "JetBrains Mono".to_string(),
             font_size: 15.0,
             background_opacity: 0.85,
+            background_blur: BackgroundBlur::Blur,
+            cell_background_opacity: false,
             cursor: CursorChoice::Underline,
             cursor_blink: false,
             paste_images: false,

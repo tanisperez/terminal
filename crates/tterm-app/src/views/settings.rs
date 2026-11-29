@@ -11,16 +11,17 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use rust_i18n::t;
 use telaio_ui::components::{
-    LabeledRow, NumberStepper, OpenOnClickExt as _, SearchableSelect, SecondaryButton,
-    SectionHeading, SegmentedControl, SegmentedItem, SelectHandle, SelectOption, SettingsCategory,
-    SettingsLayout, menu_choice_item, on_pick, select_label_row, select_state, select_trigger,
-    settings_dialog, switch_halo,
+    InlineMessage, InlineMessageKind, LabeledRow, NumberStepper, OpenOnClickExt as _,
+    SearchableSelect, SecondaryButton, SectionHeading, SegmentedControl, SegmentedItem,
+    SelectHandle, SelectOption, SettingsCategory, SettingsLayout, Slider, SliderEvent, SliderState,
+    menu_choice_item, on_pick, select_label_row, select_state, select_trigger, settings_dialog,
+    switch_halo,
 };
 
 use crate::state::locale::{LANGUAGES, LanguageChoice};
 use crate::state::settings::{
-    CursorChoice, FONT_SIZE_RANGE, FONT_SIZE_STEP, NewTabsIn, OPACITY_RANGE, OPACITY_STEP,
-    Settings, ThemeChoice, path_label, settings_path,
+    BackgroundBlur, CursorChoice, FONT_SIZE_RANGE, FONT_SIZE_STEP, NewTabsIn, OPACITY_RANGE,
+    OPACITY_STEP, Settings, ThemeChoice, path_label, settings_path,
 };
 use crate::theme::metrics::CONTROL_HEIGHT;
 use crate::theme::{Palette, PaletteExt as _};
@@ -29,6 +30,12 @@ use super::root::AppView;
 
 /// Width of the font select.
 const FONT_SELECT_WIDTH: f32 = 188.0;
+
+/// Width of the opacity slider (F4).
+const SLIDER_WIDTH: f32 = 160.0;
+
+/// Width of the opacity's value next to the slider, wide enough for "100 %".
+const SLIDER_VALUE_WIDTH: f32 = 48.0;
 
 /// The categories, in the order of the navigation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -113,6 +120,7 @@ fn render(weak: WeakEntity<AppView>, cx: &mut App) -> AnyElement {
     let sections = match category {
         Category::General => vec![
             appearance_section(weak.clone(), view, &settings, &palette),
+            translucent_section(weak.clone(), view, &settings, &palette),
             tabs_section(weak.clone(), &settings, &palette, &mono_font),
             profile_section(weak.clone(), view, &palette, cx),
             input_section(weak.clone(), &settings, &palette),
@@ -210,16 +218,6 @@ fn appearance_section(
         .on_change(move |size, window, cx| {
             update(&size_weak, window, cx, |settings| settings.font_size = size)
         });
-    let opacity_weak = weak.clone();
-    let opacity = NumberStepper::new("settings-background-opacity", settings.background_opacity)
-        .step(OPACITY_STEP)
-        .range(*OPACITY_RANGE.start(), *OPACITY_RANGE.end())
-        .format(|value| format!("{:.0} %", value * 100.0))
-        .on_change(move |value, window, cx| {
-            update(&opacity_weak, window, cx, |settings| {
-                settings.background_opacity = value
-            })
-        });
     let mut cursor = SegmentedControl::new("settings-cursor");
     for choice in CursorChoice::ALL {
         let weak = weak.clone();
@@ -261,15 +259,116 @@ fn appearance_section(
                 .child(font_select)
                 .child(font_size),
         ))
-        .child(
-            LabeledRow::new(t!("settings.opacity.label"), opacity)
-                .description(t!("settings.opacity.description")),
-        )
         .child(LabeledRow::new(t!("settings.cursor.label"), cursor))
         .child(
             LabeledRow::new(t!("settings.cursor_blink.label"), blink)
                 .description(t!("settings.cursor_blink.description")),
         )
+        .into_any_element()
+}
+
+/// "Translucent background" (#63, design F4): the terminal's opacity, the blur behind it (a
+/// Windows 11 material on Windows, a switch elsewhere) and whether the cells with their own
+/// background follow the opacity. The tab bar stays opaque.
+fn translucent_section(
+    weak: WeakEntity<AppView>,
+    view: &AppView,
+    settings: &Settings,
+    palette: &Palette,
+) -> AnyElement {
+    let slider = match view.opacity_slider.as_ref() {
+        Some((state, _)) => Slider::new(state)
+            .accessibility_label(t!("settings.opacity.label"))
+            .into_any_element(),
+        None => div().into_any_element(),
+    };
+    let opacity = h_flex()
+        .gap(px(10.0))
+        .h(px(CONTROL_HEIGHT))
+        .child(div().w(px(SLIDER_WIDTH)).child(slider))
+        .child(
+            div()
+                .w(px(SLIDER_VALUE_WIDTH))
+                .text_right()
+                .child(format!("{:.0} %", settings.background_opacity * 100.0)),
+        );
+    let blur = if cfg!(target_os = "windows") {
+        let mut materials = SegmentedControl::new("settings-background-blur");
+        for choice in BackgroundBlur::WINDOWS {
+            let weak = weak.clone();
+            let label = match choice {
+                BackgroundBlur::None => t!("settings.blur.none"),
+                BackgroundBlur::Blur => t!("settings.blur.acrylic"),
+                BackgroundBlur::Mica => t!("settings.blur.mica"),
+                BackgroundBlur::MicaAlt => t!("settings.blur.mica_alt"),
+            };
+            materials = materials.item(
+                SegmentedItem::new(label)
+                    .selected(choice == settings.background_blur)
+                    .on_click(move |window, cx| {
+                        update(&weak, window, cx, |settings| {
+                            settings.background_blur = choice
+                        })
+                    }),
+            );
+        }
+        materials.into_any_element()
+    } else {
+        let blur_weak = weak.clone();
+        switch_halo(
+            "settings-background-blur-halo",
+            Switch::new("settings-background-blur")
+                .checked(settings.background_blur != BackgroundBlur::None)
+                .on_click(move |checked, window, cx| {
+                    let blur = if *checked {
+                        BackgroundBlur::Blur
+                    } else {
+                        BackgroundBlur::None
+                    };
+                    update(&blur_weak, window, cx, |settings| {
+                        settings.background_blur = blur
+                    })
+                }),
+            palette,
+        )
+        .into_any_element()
+    };
+    let blur_description = if cfg!(target_os = "windows") {
+        t!("settings.blur.description_windows")
+    } else {
+        t!("settings.blur.description")
+    };
+    let cells_weak = weak.clone();
+    let cells = switch_halo(
+        "settings-cell-background-opacity-halo",
+        Switch::new("settings-cell-background-opacity")
+            .checked(settings.cell_background_opacity)
+            .on_click(move |checked, window, cx| {
+                let checked = *checked;
+                update(&cells_weak, window, cx, |settings| {
+                    settings.cell_background_opacity = checked
+                })
+            }),
+        palette,
+    );
+    v_flex()
+        .gap(px(14.0))
+        .child(SectionHeading::new(t!("settings.translucent")))
+        .child(
+            LabeledRow::new(t!("settings.opacity.label"), opacity)
+                .description(t!("settings.opacity.description")),
+        )
+        .child(LabeledRow::new(t!("settings.blur.label"), blur).description(blur_description))
+        .child(
+            LabeledRow::new(t!("settings.cell_opacity.label"), cells)
+                .description(t!("settings.cell_opacity.description")),
+        )
+        .when(cfg!(target_os = "linux"), |section| {
+            section.child(InlineMessage::new(
+                InlineMessageKind::Info,
+                t!("settings.blur.linux_note"),
+            ))
+        })
         .into_any_element()
 }
 
@@ -424,6 +523,26 @@ impl AppView {
             view.apply_settings(settings, window, cx);
         });
         self.font_select = Some((select, subscription));
+        let opacity = cx.new(|_| {
+            SliderState::new()
+                .min(*OPACITY_RANGE.start())
+                .max(*OPACITY_RANGE.end())
+                .step(OPACITY_STEP)
+                .default_value(self.settings.background_opacity)
+        });
+        let subscription = cx.subscribe_in(
+            &opacity,
+            window,
+            |view, _, event: &SliderEvent, window, cx| {
+                if let SliderEvent::Change(value) = event {
+                    let mut settings = view.settings.clone();
+                    settings.background_opacity =
+                        crate::state::settings::round_opacity(value.start());
+                    view.apply_settings(settings, window, cx);
+                }
+            },
+        );
+        self.opacity_slider = Some((opacity, subscription));
     }
 
     /// Asks for the start folder with the system's folder dialog (#28) and saves it, under `~`

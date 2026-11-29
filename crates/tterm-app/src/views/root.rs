@@ -54,6 +54,8 @@ pub struct AppView {
     pub(crate) color_editor: Option<super::settings_colors::ColorEditor>,
     /// The font list of Settings, rebuilt each time the dialog opens.
     pub(crate) font_select: Option<(telaio_ui::components::SelectHandle, Subscription)>,
+    /// The opacity slider of Settings (#63), rebuilt each time the dialog opens.
+    pub(crate) opacity_slider: Option<(Entity<telaio_ui::components::SliderState>, Subscription)>,
     /// The profiles of the menus, from `detected` and the settings.
     pub(crate) profiles: Profiles,
     /// The font size of this session: Settings' size, changed by the zoom shortcuts.
@@ -189,6 +191,7 @@ impl AppView {
             profile_editor: None,
             color_editor: None,
             font_select: None,
+            opacity_slider: None,
             profiles: Profiles::default(),
             font_size,
             settings_category: super::settings::Category::default(),
@@ -910,7 +913,7 @@ impl AppView {
         crate::theme::apply_settings(cx, &settings);
         telaio_ui::ThemeChoice::from(settings.theme).apply(Some(window), cx);
         crate::theme::clear_surface(cx);
-        window.set_background_appearance(crate::window_background(settings.background_opacity));
+        window.set_background_appearance(crate::window_background(&settings));
         self.font_size = settings.font_size;
         self.settings = settings.clone();
         self.rebuild_profiles();
@@ -943,11 +946,8 @@ impl AppView {
         self.tab_strip = measure_strip(&self.tab_scroll, self.tab_strip.show_controls);
         let flags = self.tab_strip;
         let handle = self.tab_scroll.clone();
-        let opacity = crate::theme::palette::background_opacity(cx);
-        let (bar_bg, border) = (
-            palette.tab_bar_bg().opacity(opacity),
-            palette.tab_bar_border(),
-        );
+        // The bar stays opaque while the terminal is translucent (#63).
+        let (bar_bg, border) = (palette.tab_bar_bg(), palette.tab_bar_border());
         // The line under the bar is drawn here, before the tabs, and not as the bar's border:
         // the active tab, whose bottom edge is the line's, paints over it and joins the
         // terminal at any scale. It reaches past the row, under the window controls and the
@@ -1273,7 +1273,7 @@ impl AppView {
                     // One pixel past the line under the bar: with a fractional scale the
                     // tab and the line round to different device pixels.
                     tab.h(px(TAB_HEIGHT + 1.0))
-                        .bg(crate::theme::palette::terminal_bg(cx))
+                        .bg(crate::theme::palette::terminal_bg_opaque(cx))
                         .border_t_1()
                         .border_l_1()
                         .border_r_1()
@@ -1376,7 +1376,7 @@ impl Render for DraggedTab {
             .rounded(px(RADIUS_SM))
             .border_1()
             .border_color(palette.border_strong)
-            .bg(crate::theme::palette::terminal_bg(cx))
+            .bg(crate::theme::palette::terminal_bg_opaque(cx))
             .shadow(palette.shadow.clone())
             .opacity(0.9)
             .text_size(px(12.5))
