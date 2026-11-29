@@ -11,8 +11,14 @@
 //! With Alt held, a pane of a split tab is dragged the same way (J5): over another pane it
 //! joins it, on the bar it opens a tab of its own, and outside the window it joins the window
 //! under it or opens a new one.
+//!
+//! On Wayland, a drag that leaves its window becomes a drag of the system carrying a marker
+//! file (#65, `state::transfer`): the window it passes over gets the drag as dropped files, shows
+//! the same preview and, on the drop, takes the tab from the source window. The source hears the
+//! end of the drag and opens a new window when no window took it.
 
 use std::cell::Cell;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -57,6 +63,98 @@ pub(super) struct JoinState {
     external: Option<WeakEntity<AppView>>,
     /// Where the panes of the active tab were painted, in the window.
     pub panes_bounds: Rc<Cell<Bounds<Pixels>>>,
+}
+
+/// A tab, or one of its panes, in a drag of the system between windows (#65).
+struct Transfer {
+    /// The marker file the drag carries.
+    marker: PathBuf,
+    /// The window the tab comes from, and its view.
+    source_window: AnyWindowHandle,
+    source: WeakEntity<AppView>,
+    /// The tab, and the pane when the drag carries one pane of it.
+    index: usize,
+    pane: Option<Entity<TerminalView>>,
+    /// Whether a window took it, or the drag came back and ended in its own window.
+    done: bool,
+}
+
+/// The drag between windows in progress, one at a time.
+#[derive(Default)]
+struct Transfers(Option<Transfer>);
+
+impl Global for Transfers {}
+
+/// The payload a dragged tab offers the system when it leaves its window: a marker, on Wayland
+/// only. Elsewhere tterm finds the window under the pointer by its position (J3).
+pub(super) fn native_payload(
+    dragged: &DraggedTab,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<ExternalDragPayload> {
+    if cx.compositor_name() != "Wayland" {
+        return None;
+    }
+    let handle = window.window_handle();
+    let source = cx
+        .try_global::<WindowViews>()?
+        .0
+        .iter()
+        .find(|(h, _)| *h == handle)
+        .map(|(_, view)| view.clone())?;
+    let marker = crate::state::transfer::drag_dir()
+        .and_then(|dir| crate::state::transfer::write_marker(&dir).ok())?;
+    log::info!("the dragged tab leaves its window: a drag of the system");
+    cx.set_global(Transfers(Some(Transfer {
+        marker: marker.clone(),
+        source_window: handle,
+        source,
+        index: dragged.index,
+        pane: dragged.pane.clone(),
+        done: false,
+    })));
+    Some(ExternalDragPayload::Files(FileDragPaths::new([(
+        marker, false,
+    )])))
+}
+
+/// The transfer in progress from a window other than `window`, not taken yet.
+fn incoming(window: &Window, cx: &App) -> Option<(AnyWindowHandle, WeakEntity<AppView>)> {
+    let transfer = cx.try_global::<Transfers>()?.0.as_ref()?;
+    (transfer.source_window != window.window_handle() && !transfer.done)
+        .then(|| (transfer.source_window, transfer.source.clone()))
+}
+
+/// Listens, in the window of `view`, to the end of drags of the system (#65): a drop of a tab of
+/// another window, before a terminal takes it as dropped files, the drag leaving the window and
+/// the end of a drag this window started. Call it while painting.
+pub(super) fn listen_transfers(view: WeakEntity<AppView>, window: &mut Window) {
+    let drops = view.clone();
+    window.on_mouse_event(move |_: &MouseUpEvent, phase, window, cx| {
+        if phase != DispatchPhase::Capture
+            || !cx.has_active_drag()
+            || incoming(window, cx).is_none()
+        {
+            return;
+        }
+        cx.stop_active_drag(window);
+        cx.stop_propagation();
+        let _ = drops.update(cx, |view, cx| view.receive_transfer(window, cx));
+    });
+    window.on_mouse_event(move |event: &FileDropEvent, phase, window, cx| {
+        if phase != DispatchPhase::Bubble {
+            return;
+        }
+        match event {
+            FileDropEvent::Exited => {
+                let _ = view.update(cx, |view, cx| view.leave_transfer(cx));
+            }
+            FileDropEvent::Ended => {
+                let _ = view.update(cx, |view, cx| view.end_transfer(window, cx));
+            }
+            _ => {}
+        }
+    });
 }
 
 /// Remembers the view of `window`, for drops from other windows.
@@ -206,6 +304,7 @@ impl AppView {
             .border_1()
             .border_color(accent.opacity(0.5))
             .on_drag(dragged, DraggedTab::view)
+            .external_drag_payload(native_payload)
     }
 
     /// Moves the panes of the tab at `index` to `drop`'s side of its pane, in another tab of this
@@ -329,28 +428,149 @@ impl AppView {
         else {
             return false;
         };
-        let tab = match pane {
-            Some(pane) if self.detach_pane(pane, cx) => Tab::new(pane.clone()),
-            Some(_) => return false,
-            None => match self.tabs.close(index) {
-                Some(tab) => tab,
-                None => return false,
-            },
+        let Some(tab) = self.give_away(index, pane, window, cx) else {
+            return false;
         };
-        self.unwatch_tab(&tab);
         log::info!("moving a tab or a pane into a pane of another window");
         cx.defer(move |cx| {
             let _ = handle.update(cx, |_, window, cx| {
                 target.update(cx, |view, cx| view.receive_tab(tab, drop, window, cx));
             });
         });
+        true
+    }
+
+    /// A drag of the system moved over this window: when it carries a tab of another window,
+    /// shows where it would land (#65, J3).
+    pub(super) fn track_transfer(
+        &mut self,
+        event: &DragMoveEvent<ExternalPaths>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        if incoming(window, cx).is_none()
+            || !crate::state::transfer::only_markers(event.drag(cx).paths())
+        {
+            return;
+        }
+        let drop = self.drop_at(event.event.position, cx);
+        if self.join.drop != drop {
+            self.join.drop = drop;
+            cx.notify();
+        }
+    }
+
+    /// A drag of the system left this window: its preview goes.
+    pub(super) fn leave_transfer(&mut self, cx: &mut Context<Self>) {
+        if self.join.drop.take().is_some() {
+            cx.notify();
+        }
+    }
+
+    /// A drag of the system was dropped on this window: a tab of another window over a pane
+    /// joins it there (#65, J3). Without a pane under it, no window takes the tab and its own
+    /// window opens a new one when the drag ends.
+    fn receive_transfer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let drop = self.join.drop.take();
+        cx.notify();
+        let Some(drop) = drop else {
+            return;
+        };
+        let Some(transfer) = cx.global_mut::<Transfers>().0.as_mut() else {
+            return;
+        };
+        transfer.done = true;
+        let (source_window, source) = (transfer.source_window, transfer.source.clone());
+        let (index, pane) = (transfer.index, transfer.pane.clone());
+        let (target_window, target) = (window.window_handle(), cx.weak_entity());
+        log::info!("a tab or a pane of another window dropped here");
+        cx.defer(move |cx| {
+            let tab = source_window
+                .update(cx, |_, window, cx| {
+                    source
+                        .update(cx, |view, cx| {
+                            view.give_away(index, pane.as_ref(), window, cx)
+                        })
+                        .ok()
+                        .flatten()
+                })
+                .ok()
+                .flatten();
+            if let Some(tab) = tab {
+                let _ = target_window.update(cx, |_, window, cx| {
+                    target.update(cx, |view, cx| view.receive_tab(tab, drop, window, cx))
+                });
+            }
+        });
+    }
+
+    /// The drag of the system started by this window ended (#65): the window that took the tab
+    /// already has it; otherwise it opens in a new window, as a tab dropped outside (X1). A
+    /// drag that came back and was dropped in this window was handled by its mouse up.
+    pub(super) fn end_transfer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let mine = cx
+            .try_global::<Transfers>()
+            .and_then(|transfers| transfers.0.as_ref())
+            .is_some_and(|transfer| transfer.source_window == window.window_handle());
+        if !mine {
+            return;
+        }
+        let Some(transfer) = cx.global_mut::<Transfers>().0.take() else {
+            return;
+        };
+        crate::state::transfer::remove_marker(&transfer.marker);
+        self.join.dragging = None;
+        self.join.pane = None;
+        self.tab_drag_outside = None;
+        cx.notify();
+        if transfer.done {
+            return;
+        }
+        log::info!("no window took the dragged tab: a new window");
+        match transfer.pane {
+            Some(pane) => self.move_pane_to_window(&pane, window, cx),
+            None => self.move_tab_to_new_window(transfer.index, None, window, cx),
+        }
+    }
+
+    /// A drag of the system started here came back and ended in this window, which handled it.
+    pub(super) fn finish_transfer_here(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if !cx.has_global::<Transfers>() {
+            return;
+        }
+        if let Some(transfer) = cx
+            .global_mut::<Transfers>()
+            .0
+            .as_mut()
+            .filter(|transfer| transfer.source_window == window.window_handle())
+        {
+            transfer.done = true;
+        }
+    }
+
+    /// Gives the tab at `index`, or its pane `pane`, to another window: takes it out of this
+    /// one, which closes when it was its only tab. `None` when the pane is the only one of its
+    /// tab, or the tab is gone.
+    fn give_away(
+        &mut self,
+        index: usize,
+        pane: Option<&Entity<TerminalView>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Tab> {
+        let tab = match pane {
+            Some(pane) if self.detach_pane(pane, cx) => Tab::new(pane.clone()),
+            Some(_) => return None,
+            None => self.tabs.close(index)?,
+        };
+        self.unwatch_tab(&tab);
         if self.tabs.is_empty() {
             window.remove_window();
         } else {
             self.focus_active(window, cx);
         }
         cx.notify();
-        true
+        Some(tab)
     }
 
     /// The pane under `position`, in this window, and the side a drop there takes.

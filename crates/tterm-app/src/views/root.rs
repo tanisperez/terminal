@@ -1329,6 +1329,7 @@ impl AppView {
             // Dragging reorders: the accent line marks the side the dragged tab lands on, as
             // telaio's document tabs.
             .on_drag(dragged, DraggedTab::view)
+            .external_drag_payload(join::native_payload)
             .drag_over::<DraggedTab>(move |style, dragged, _, _| {
                 if dragged.pane.is_some() {
                     style
@@ -1627,9 +1628,25 @@ impl Render for AppView {
                 MouseButton::Left,
                 cx.listener(|view, _, window, cx| {
                     view.tab_drag_outside = None;
+                    view.finish_transfer_here(window, cx);
                     view.finish_tab_drag(window, cx);
                 }),
             )
+            // A tab of another window dragged over this one, on Wayland (#65, J3).
+            .on_drag_move(
+                cx.listener(|view, event: &DragMoveEvent<ExternalPaths>, window, cx| {
+                    view.track_transfer(event, window, cx)
+                }),
+            )
+            .child({
+                let view = cx.weak_entity();
+                canvas(
+                    |_, _, _| {},
+                    move |_, _, window, _| join::listen_transfers(view.clone(), window),
+                )
+                .absolute()
+                .size_0()
+            })
             .on_action(cx.listener(|view, _: &MoveTabToNewWindow, window, cx| {
                 let index = view.tabs.active_index();
                 view.move_tab_to_new_window(index, None, window, cx);

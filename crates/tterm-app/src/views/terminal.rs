@@ -1183,6 +1183,10 @@ impl TerminalView {
 
     /// Paths dropped from a file manager are typed, quoted, as most terminals do (design D).
     fn on_drop_paths(&mut self, paths: &ExternalPaths, cx: &mut Context<Self>) {
+        // The marker of a tab dragged between windows is never typed (#65).
+        if crate::state::transfer::only_markers(paths.paths()) {
+            return;
+        }
         let text = paths
             .paths()
             .iter()
@@ -1445,8 +1449,10 @@ impl Render for TerminalView {
             }))
             .on_drag_move(
                 cx.listener(|view, event: &DragMoveEvent<ExternalPaths>, _, cx| {
-                    let over = event.bounds.contains(&event.event.position);
                     let paths = event.drag(cx).paths();
+                    // A tab dragged between windows carries a marker, not files (#65).
+                    let over = event.bounds.contains(&event.event.position)
+                        && !crate::state::transfer::only_markers(paths);
                     let same = view
                         .drop_preview
                         .as_ref()

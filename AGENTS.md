@@ -126,8 +126,11 @@ Expo/React Native conventions here.
 - Tabs into panes (#56, #57, designs J1 to J5, `views/root/join.rs`): a tab dragged over a pane
   joins it on the side the pane's diagonals pick (`panes::drop_side`), whole with its own panes.
   Resting the dragged tab still for half a second on another tab opens it. Over another window
-  it joins that window, except on Wayland, where gpui does not know where windows are and the
-  tab opens in a new window as before. The pane menu moves a pane to a new tab or window, and
+  it joins that window, found by its position. On Wayland, which does not say where windows
+  are, a drag that leaves its window becomes a drag of the system carrying a marker file in
+  `~/.cache/tterm/drag/` (#65, `state/transfer.rs`): the window it passes over shows the
+  preview and takes the tab on the drop, and the source window opens a new one when no window
+  took it. A marker is never typed into a terminal as a dropped file. The pane menu moves a pane to a new tab or window, and
   so does dragging a pane with Alt held (J5): over another pane it joins it, on the bar it
   opens a tab, outside the window it joins the window under it or opens a new one.
 
