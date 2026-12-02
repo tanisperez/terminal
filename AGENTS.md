@@ -29,7 +29,7 @@ Expo/React Native conventions here.
   2026-11-23).
 - License: Apache-2.0, as Postino. Ghostty (MIT) is credited in `NOTICE`.
 - Stack: Rust (edition 2024, stable toolchain) + `gpui-kit` 0.10.0 + telaio (`telaio-ui`,
-  `telaio-app`) pinned to one tag in `[workspace.dependencies]` (`v0.33.0` today).
+  `telaio-app`) pinned to one tag in `[workspace.dependencies]` (`v0.34.0` today).
   `cargo tree -d --depth 0 | grep gpui` must stay empty.
 - Emulator: `ghostty-vt` 0.9 (libghostty-vt 1.0.1). On Linux and Windows MSVC its build script
   compiles libghostty-vt from source with **Zig 0.17** (`pacman -S zig`); macOS and Windows GNU
