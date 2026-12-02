@@ -59,11 +59,16 @@ pub struct ColorScheme {
     pub background: Rgb,
     /// The cursor.
     pub cursor: Rgb,
+    /// The character under a block cursor; `None` draws it in the background color.
+    pub cursor_text: Option<Rgb>,
     /// The 16 ANSI colors: black, red, green, yellow, blue, magenta, cyan, white, then the
     /// bright ones in the same order.
     pub ansi: [Rgb; 16],
     /// How selected cells look.
     pub selection: SelectionStyle,
+    /// The text of selected cells under a selection color; `None` keeps each cell's own color.
+    /// An inverted selection ignores it.
+    pub selection_text: Option<Rgb>,
 }
 
 /// How selected cells look (#30).
@@ -128,6 +133,10 @@ pub struct Emulator {
     anchor_left: bool,
     /// How selected cells look.
     selection: SelectionStyle,
+    /// The text of selected cells under a selection color, `None` for each cell's own.
+    selection_text: Option<Rgb>,
+    /// The character under a block cursor, `None` for the background color.
+    cursor_text: Option<Rgb>,
 }
 
 /// The keys that erase a selection in the command at the shell prompt
@@ -183,6 +192,8 @@ impl Emulator {
             anchor: None,
             anchor_left: true,
             selection: colors.selection,
+            selection_text: colors.selection_text,
+            cursor_text: colors.cursor_text,
         };
         emulator.set_colors(colors)?;
         emulator.set_cursor_style(cursor)?;
@@ -201,8 +212,11 @@ impl Emulator {
             .set_default_bg_color(Some(to_vt(colors.background)))?
             .set_default_cursor_color(Some(to_vt(colors.cursor)))?
             .set_default_color_palette(Some(palette))?;
-        if self.selection != colors.selection {
+        // The cursor is compared on every refresh, so a new text color shows at once.
+        self.cursor_text = colors.cursor_text;
+        if self.selection != colors.selection || self.selection_text != colors.selection_text {
             self.selection = colors.selection;
+            self.selection_text = colors.selection_text;
             // Every selected cell changes color: the next frame rebuilds every line.
             self.frame.lines.clear();
         }
@@ -681,6 +695,8 @@ impl Emulator {
             cells,
             frame,
             selection: selection_style,
+            selection_text,
+            cursor_text,
             ..
         } = self;
         let snapshot = render.update(terminal)?;
@@ -707,6 +723,7 @@ impl Emulator {
                 _ => CursorShape::Block,
             },
             color: cursor_color,
+            text: cursor_text.unwrap_or(background),
             blinking: cursor.blinking,
             wide: at.at_wide_tail,
         });
@@ -732,7 +749,8 @@ impl Emulator {
                         let selected = row.selection()?.map(|range| (range.start_x, range.end_x));
                         let mut cell_iter = cells.update(row)?;
                         let mut builder =
-                            LineBuilder::new(foreground, background, *selection_style, selected);
+                            LineBuilder::new(foreground, background, *selection_style, selected)
+                                .selection_text(*selection_text);
                         while let Some(cell) = cell_iter.next() {
                             let wide = cell.raw_cell()?.wide()?;
                             if matches!(wide, CellWide::SpacerTail | CellWide::SpacerHead) {
@@ -798,6 +816,8 @@ struct LineBuilder {
     foreground: Rgb,
     background: Rgb,
     selection: SelectionStyle,
+    /// The text of selected cells under a selection color.
+    selection_text: Option<Rgb>,
     /// The selected columns of the line, inclusive.
     selected: Option<(u16, u16)>,
     col: u16,
@@ -817,11 +837,18 @@ impl LineBuilder {
             foreground,
             background,
             selection,
+            selection_text: None,
             selected,
             col: 0,
             line: Line::default(),
             open: false,
         }
+    }
+
+    /// The text of selected cells under a selection color, `None` for each cell's own.
+    fn selection_text(mut self, color: Option<Rgb>) -> Self {
+        self.selection_text = color;
+        self
     }
 
     /// A spacer cell, the second half of a wide character: nothing to draw.
@@ -851,7 +878,12 @@ impl LineBuilder {
                     fg = bg.unwrap_or(self.background);
                     bg = Some(old_fg);
                 }
-                SelectionStyle::Color(color) => bg = Some(color),
+                SelectionStyle::Color(color) => {
+                    bg = Some(color);
+                    if let Some(text) = self.selection_text {
+                        fg = text;
+                    }
+                }
             }
         }
         let cells = if cell.wide { 2 } else { 1 };
@@ -1041,6 +1073,7 @@ mod tests {
         foreground: Rgb::hex(0xe9eaee),
         background: Rgb::hex(0x0b0b0f),
         cursor: Rgb::hex(0x5b63e6),
+        cursor_text: None,
         ansi: [
             Rgb::hex(0x000000),
             Rgb::hex(0xf27171),
@@ -1060,6 +1093,7 @@ mod tests {
             Rgb::hex(0xffffff),
         ],
         selection: SelectionStyle::Invert,
+        selection_text: None,
     };
 
     fn emulator(cols: u16, rows: u16) -> Emulator {
@@ -1512,6 +1546,34 @@ mod tests {
         assert_eq!(line.runs[0].fg, SCHEME.foreground);
         assert_eq!(line.backgrounds[0].color, blue);
         assert_eq!(line.backgrounds[0].cells, 3);
+        // A selection text color replaces the text of the selected cells only.
+        let dark = Rgb::hex(0x1e1e2e);
+        term.set_colors(&ColorScheme {
+            selection: SelectionStyle::Color(blue),
+            selection_text: Some(dark),
+            ..SCHEME
+        })
+        .unwrap();
+        let line = term.frame().unwrap().lines[0].clone();
+        assert_eq!(line.runs[0].fg, dark);
+        assert_eq!(line.runs.last().unwrap().fg, SCHEME.foreground);
+    }
+
+    #[test]
+    fn the_cursor_text_is_the_background_unless_the_scheme_sets_it() {
+        let mut term = emulator(10, 2);
+        term.feed(b"ab");
+        assert_eq!(
+            term.frame().unwrap().cursor.unwrap().text,
+            SCHEME.background
+        );
+        let text = Rgb::hex(0x123456);
+        term.set_colors(&ColorScheme {
+            cursor_text: Some(text),
+            ..SCHEME
+        })
+        .unwrap();
+        assert_eq!(term.frame().unwrap().cursor.unwrap().text, text);
     }
 
     #[test]

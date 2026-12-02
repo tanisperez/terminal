@@ -123,6 +123,8 @@ pub struct Cursor {
     pub shape: CursorShape,
     /// Its color.
     pub color: Rgb,
+    /// The color of the character under a block cursor.
+    pub text: Rgb,
     /// Whether the program asked for a blinking cursor.
     pub blinking: bool,
     /// Whether it sits on a wide character, which it covers whole.
