@@ -60,6 +60,7 @@ font = "CaskaydiaCove Nerd Font Mono"
 font_size = 12.0
 check_updates = false
 default_profile = "bash"
+${COLOR_THEMES:-}
 
 [[profiles]]
 name = "claude · telaio"
@@ -190,7 +191,8 @@ step_panes() {
 }
 
 step_colors() {
-    settings "$1"
+    # A theme in each mode shows the theme list off, instead of the default palette.
+    COLOR_THEMES=$'color_theme = "Catppuccin Mocha"\ncolor_theme_light = "Catppuccin Latte"' settings "$1"
     launch TTERM_OPEN=settings-colors -- "$HOME_DIR/dev/terminal"
     shot colors "$1"
     quit_app
