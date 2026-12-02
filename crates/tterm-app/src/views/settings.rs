@@ -40,9 +40,11 @@ const SLIDER_VALUE_WIDTH: f32 = 48.0;
 /// The categories, in the order of the navigation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Category {
-    /// Theme, font, cursor, pasting.
+    /// Language, tabs, default profile, pasting.
     #[default]
     General,
+    /// Theme, font, cursor, translucent background (#73).
+    Appearance,
     /// The terminal's colors (#30).
     Colors,
     /// Detected and own profiles.
@@ -52,18 +54,20 @@ pub enum Category {
 }
 
 impl Category {
-    const ALL: [Category; 4] = [
+    const ALL: [Category; 5] = [
         Category::General,
+        Category::Appearance,
         Category::Colors,
         Category::Profiles,
         Category::About,
     ];
 
-    /// The page of a `TTERM_OPEN` value: `settings`, `settings-colors`, `settings-profiles`,
-    /// `settings-about`.
+    /// The page of a `TTERM_OPEN` value: `settings`, `settings-appearance`, `settings-colors`,
+    /// `settings-profiles`, `settings-about`.
     pub fn from_hook(value: &str) -> Option<Self> {
         match value.trim() {
             "settings" => Some(Category::General),
+            "settings-appearance" => Some(Category::Appearance),
             "settings-colors" => Some(Category::Colors),
             "settings-profiles" => Some(Category::Profiles),
             "settings-about" => Some(Category::About),
@@ -74,6 +78,7 @@ impl Category {
     fn label(self) -> String {
         match self {
             Category::General => t!("settings.category.general"),
+            Category::Appearance => t!("settings.appearance"),
             Category::Colors => t!("settings.category.colors"),
             Category::Profiles => t!("settings.category.profiles"),
             Category::About => t!("settings.category.about"),
@@ -107,6 +112,7 @@ fn render(weak: WeakEntity<AppView>, cx: &mut App) -> AnyElement {
     let categories = Category::ALL.map(|category| {
         let icon = match category {
             Category::General => IconName::SlidersHorizontal,
+            Category::Appearance => IconName::Sun,
             Category::Colors => IconName::Palette,
             Category::Profiles => IconName::SquareTerminal,
             Category::About => IconName::Info,
@@ -119,12 +125,14 @@ fn render(weak: WeakEntity<AppView>, cx: &mut App) -> AnyElement {
         .unwrap_or(0);
     let sections = match category {
         Category::General => vec![
-            appearance_section(weak.clone(), view, &settings, &palette),
-            translucent_section(weak.clone(), view, &settings, &palette),
+            language_section(weak.clone(), settings.language),
             tabs_section(weak.clone(), &settings, &palette, &mono_font),
             profile_section(weak.clone(), view, &palette, cx),
             input_section(weak.clone(), &settings, &palette),
-            language_section(weak.clone(), settings.language),
+        ],
+        Category::Appearance => vec![
+            appearance_section(weak.clone(), view, &settings, &palette),
+            translucent_section(weak.clone(), view, &settings, &palette),
         ],
         Category::Colors => vec![super::settings_colors::colors_section(weak.clone(), cx)],
         Category::Profiles => vec![super::settings_profiles::profiles_section(weak.clone(), cx)],
@@ -249,7 +257,6 @@ fn appearance_section(
     );
     v_flex()
         .gap(px(14.0))
-        .child(SectionHeading::new(t!("settings.appearance")))
         .child(LabeledRow::new(t!("settings.theme.label"), theme))
         .child(LabeledRow::new(
             t!("settings.font"),

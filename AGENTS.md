@@ -230,6 +230,7 @@ The shared rules (section 8) apply in full. On top of that, for tterm:
   `tterm-app`'s Cargo.toml); without it they are read from the build machine's disk and every
   icon is empty in the VM.
 - Debug hooks, read once at startup: `TTERM_LOG=<level>`, `TTERM_OPEN=<state>` (`settings`,
+  `settings-appearance`, `settings-colors`,
   `settings-profiles`, `settings-about`, `usage`, `whats-new`), `TTERM_UPDATE_URL=<latest.json>` (in a build
   made with `TTERM_UPDATER=github`, checks this manifest instead of GitHub's).
 

@@ -16,21 +16,28 @@ description: Every setting of Tanis Terminal, in the Settings window and in sett
 <table>
     <thead><tr><th>Key</th><th>Values</th><th>Default</th></tr></thead>
     <tbody>
-        <tr><td><code>theme</code></td><td><code>dark</code>, <code>light</code> or <code>system</code></td><td><code>dark</code></td></tr>
-        <tr><td><code>font</code></td><td>A monospace font name</td><td><code>CaskaydiaCove Nerd Font Mono</code></td></tr>
-        <tr><td><code>font_size</code></td><td>Points, 8 to 32</td><td><code>12</code></td></tr>
-        <tr><td><code>background_opacity</code></td><td>0.3 to 1.0. Below 1.0 the terminal's background lets the desktop show through; the text, the tab bar and the active tab stay opaque</td><td><code>1.0</code></td></tr>
-        <tr><td><code>background_blur</code></td><td><code>none</code> or <code>blur</code>, and on Windows 11 also <code>mica</code> and <code>mica_alt</code>. What shows behind a translucent terminal. On Linux the blur needs a compositor that offers it, such as KDE Plasma</td><td><code>none</code></td></tr>
-        <tr><td><code>cell_background_opacity</code></td><td><code>true</code> or <code>false</code>. Whether cells with a background of their own, and the selection, are translucent too</td><td><code>true</code></td></tr>
-        <tr><td><code>cursor</code></td><td><code>block</code>, <code>bar</code> or <code>underline</code></td><td><code>block</code></td></tr>
-        <tr><td><code>cursor_blink</code></td><td><code>true</code> or <code>false</code>. It blinks for 15 seconds after a key, then stays still</td><td><code>true</code></td></tr>
+        <tr><td><code>language</code></td><td><code>auto</code> (the system's), <code>en</code> or <code>es</code></td><td><code>auto</code></td></tr>
         <tr><td><code>start_folder</code></td><td>The folder of a window's first tab, such as <code>~/dev</code>. Chosen with <strong>Choose…</strong> in Settings, General</td><td>The home folder</td></tr>
         <tr><td><code>new_tabs_in</code></td><td><code>active_tab</code> (the active tab's folder) or <code>start_folder</code>. A profile's own folder wins over both</td><td><code>active_tab</code></td></tr>
         <tr><td><code>paste_images</code></td><td><code>true</code> or <code>false</code>. Pasted screenshots become PNG files and their path is typed</td><td><code>true</code></td></tr>
         <tr><td><code>pasted_images_days</code></td><td>Days a pasted image is kept, 1 to 365</td><td><code>14</code></td></tr>
-        <tr><td><code>language</code></td><td><code>auto</code> (the system's), <code>en</code> or <code>es</code></td><td><code>auto</code></td></tr>
         <tr><td><code>check_updates</code></td><td><code>true</code> or <code>false</code>. Look for a new version once after startup</td><td><code>true</code></td></tr>
         <tr><td><code>log_level</code></td><td><code>off</code>, <code>error</code>, <code>warn</code>, <code>info</code>, <code>debug</code> or <code>trace</code></td><td><code>info</code></td></tr>
+    </tbody>
+</table>
+
+<h2>Appearance</h2>
+<table>
+    <thead><tr><th>Key</th><th>Values</th><th>Default</th></tr></thead>
+    <tbody>
+        <tr><td><code>theme</code></td><td><code>dark</code>, <code>light</code> or <code>system</code></td><td><code>dark</code></td></tr>
+        <tr><td><code>font</code></td><td>A monospace font name</td><td><code>CaskaydiaCove Nerd Font Mono</code></td></tr>
+        <tr><td><code>font_size</code></td><td>Points, 8 to 32</td><td><code>12</code></td></tr>
+        <tr><td><code>cursor</code></td><td><code>block</code>, <code>bar</code> or <code>underline</code></td><td><code>block</code></td></tr>
+        <tr><td><code>cursor_blink</code></td><td><code>true</code> or <code>false</code>. It blinks for 15 seconds after a key, then stays still</td><td><code>true</code></td></tr>
+        <tr><td><code>background_opacity</code></td><td>0.3 to 1.0. Below 1.0 the terminal's background lets the desktop show through; the text, the tab bar and the active tab stay opaque</td><td><code>1.0</code></td></tr>
+        <tr><td><code>background_blur</code></td><td><code>none</code> or <code>blur</code>, and on Windows 11 also <code>mica</code> and <code>mica_alt</code>. What shows behind a translucent terminal. On Linux the blur needs a compositor that offers it, such as KDE Plasma</td><td><code>none</code></td></tr>
+        <tr><td><code>cell_background_opacity</code></td><td><code>true</code> or <code>false</code>. Whether cells with a background of their own, and the selection, are translucent too</td><td><code>true</code></td></tr>
     </tbody>
 </table>
 <p>CaskaydiaCove Nerd Font Mono (Cascadia Code with the Nerd Font icons), JetBrains Mono, Fira Code, Noto Sans Mono and Geist Mono come with Tanis Terminal and work on every system. The font list also offers every font installed, with a search box. Whatever the font, the Nerd Font icons that prompts and tools draw (folders, git branches, languages) come from the bundled Symbols Nerd Font Mono when the font lacks them.</p>
@@ -79,7 +86,7 @@ shortcut = 3
         <tr><td><code>startup</code></td><td>A command typed into the shell once it is ready.</td></tr>
         <tr><td><code>color</code></td><td><code>indigo</code>, <code>green</code>, <code>blue</code>, <code>yellow</code> or <code>gray</code>.</td></tr>
         <tr><td><code>shortcut</code></td><td>1 to 9: <kbd>Ctrl</kbd> <kbd>Shift</kbd> and that number opens it.</td></tr>
-        <tr><td><code>font</code></td><td>The font of its tabs, instead of the General one.</td></tr>
-        <tr><td><code>font_size</code></td><td>The size of its tabs, 8 to 32 points, instead of the General one.</td></tr>
+        <tr><td><code>font</code></td><td>The font of its tabs, instead of the Appearance one.</td></tr>
+        <tr><td><code>font_size</code></td><td>The size of its tabs, 8 to 32 points, instead of the Appearance one.</td></tr>
     </tbody>
 </table>
