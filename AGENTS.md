@@ -57,14 +57,16 @@ Expo/React Native conventions here.
   dropping a screenshot, E a screenshot pasted into Claude Code, F settings, W1/W2 Windows
   profiles, M1 macOS profiles, P1 profile settings, U the bar on the three platforms, G the
   icon, R the update ready in the bar and its restart dialog; for 0.2.0, F2 general settings
-  (start folder, opacity), F3 colors, P2 profile order, S1 split panes, X1 moving a tab to a new
+  (start folder, opacity), P2 profile order, S1 split panes, X1 moving a tab to a new
   window, A5 the tab tooltip, T2 Nerd Font icons and the font select; for 0.3.0, A9 the tabs
   (bar #1b1c22, the active tab black and joined to the terminal with the accent line over its
   middle half; one, several and too many tabs), K1 the shortcuts on F1 (K2 its button in the bar), N1 what's new, H3 to H5
   the usage screen (spend, projects, habits); for 0.4.0, a proposal under review: J1 to J4 a tab
   dropped on a terminal joins it as a pane (#56), J5 a pane moved back to a tab or window (#57);
   for 0.5.0, F4 the translucent background (#63), J6 a tab or pane dropped on the bar of
-  another window (#66).
+  another window (#66); for 0.6.0, the Settings dialog as it ships: F5 General (language
+  first, tabs, profile, input), F4 Appearance, F6 Colors with the color themes per mode (#72,
+  #73).
 - The tab bar is the title bar and always shows, with one tab too (A4, U, decided on
   2026-11-23). A single tab has no close button: closing it is closing the window. The grid is
   centered across and starts at the top, under the bar (A4, C).
