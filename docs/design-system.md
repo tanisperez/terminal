@@ -20,10 +20,12 @@ metrics of its own layout.
 
 ## Terminal colors
 
-The ground is pure black, not telaio's `bg`: the terminal is the whole window. In the dark
-theme the terminal takes the author's kitty palette (#30, `state::colors::KITTY`), which the
-user changes color by color in Settings, Colors (`[colors]` in `settings.toml`). The light
-theme keeps `LIGHT_SCHEME` (`theme/palette.rs`).
+The ground is pure black, not telaio's `bg`: the terminal is the whole window. By default the
+terminal takes the author's kitty palette in the dark mode (#30, `state::colors::KITTY`) and
+`state::colors::LIGHT` in the light one. Each mode can take a bundled theme instead (#72,
+`state::themes`, design F6), and the user changes its colors one by one in Settings, Colors
+(`[colors]` and `[colors_light]` in `settings.toml`). The active tab takes the terminal's
+background, whatever the theme.
 
 | Use | Dark (kitty) | Light |
 | --- | --- | --- |

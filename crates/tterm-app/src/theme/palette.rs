@@ -1,51 +1,32 @@
 //! The terminal's own colors on top of telaio's palette: the tab bar, and the scheme of the
-//! shell, the user's in the dark theme (#30, `state::colors`) and a light one. Read through
+//! shell in each mode, the user's theme and colors (#30, #72, `state::colors`). Read through
 //! [`TerminalColors`], an extension trait on `telaio_ui::Palette`, as Postino's `PostinoColors`.
 
 use gpui_kit::{App, Global, Hsla, Rgba};
 use telaio_ui::{Palette, PaletteExt as _};
-use tterm_term::{ColorScheme, Rgb, SelectionStyle};
+use tterm_term::{ColorScheme, Rgb};
 
-/// The light scheme: the same hues, darker so they read on white.
-pub const LIGHT_SCHEME: ColorScheme = ColorScheme {
-    foreground: Rgb::hex(0x1f2029),
-    background: Rgb::hex(0xffffff),
-    cursor: Rgb::hex(0x4f57d8),
-    ansi: [
-        Rgb::hex(0x1f2029),
-        Rgb::hex(0xc93636),
-        Rgb::hex(0x1d8a5a),
-        Rgb::hex(0x9a6a10),
-        Rgb::hex(0x4f57d8),
-        Rgb::hex(0x8e44c9),
-        Rgb::hex(0x1b8798),
-        Rgb::hex(0xd7d9df),
-        Rgb::hex(0x6f7280),
-        Rgb::hex(0xdc4c4c),
-        Rgb::hex(0x24a26b),
-        Rgb::hex(0xb27e16),
-        Rgb::hex(0x6a71e8),
-        Rgb::hex(0xa55ddb),
-        Rgb::hex(0x2299ab),
-        Rgb::hex(0xf3f4f6),
-    ],
-    selection: SelectionStyle::Color(Rgb::hex(0xd9dcff)),
-};
-
-/// The dark theme's terminal colors, from the settings (#30): kept as a global so every view
+/// The dark mode's terminal colors, from the settings (#30, #72): kept as a global so every view
 /// reads the same scheme.
 pub struct DarkScheme(pub ColorScheme);
 
 impl Global for DarkScheme {}
 
-/// The terminal's colors for the mode of the palette: the user's dark scheme, or the light one.
+/// The light mode's terminal colors, from the settings (#72).
+pub struct LightScheme(pub ColorScheme);
+
+impl Global for LightScheme {}
+
+/// The terminal's colors for the mode of the palette.
 pub fn scheme(cx: &App) -> ColorScheme {
     if cx.palette().dark {
         cx.try_global::<DarkScheme>()
             .map(|scheme| scheme.0)
             .unwrap_or(crate::state::colors::KITTY)
     } else {
-        LIGHT_SCHEME
+        cx.try_global::<LightScheme>()
+            .map(|scheme| scheme.0)
+            .unwrap_or(crate::state::colors::LIGHT)
     }
 }
 
@@ -130,10 +111,8 @@ mod tests {
 
     #[test]
     fn the_light_scheme_has_a_white_ground() {
-        assert_eq!(LIGHT_SCHEME.background, Rgb::hex(0xffffff));
-        assert_ne!(
-            LIGHT_SCHEME.background,
-            crate::state::colors::KITTY.background
-        );
+        use crate::state::colors::LIGHT;
+        assert_eq!(LIGHT.background, Rgb::hex(0xffffff));
+        assert_ne!(LIGHT.background, crate::state::colors::KITTY.background);
     }
 }

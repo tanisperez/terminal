@@ -72,6 +72,13 @@ Expo/React Native conventions here.
   with the Cancel and Save buttons of board F.
 - The default theme is Dark, the pure black of the design. Its terminal colors are the author's
   kitty palette (#30, `state/colors.rs`), changed in Settings, Colors and saved as `[colors]`.
+- Color themes (#72, design F6, decided on 2026-12-02): each mode has a theme (`color_theme`,
+  `color_theme_light`; empty is Tanis, the kitty palette or `LIGHT`) and its own changes on top
+  (`[colors]`, `[colors_light]`). Picking another theme clears that mode's changes. The themes are
+  the Ghostty ones of iTerm2-Color-Schemes (MIT, in `NOTICE`), converted by `make themes` into
+  `assets/themes/themes.txt`, never fetched at build or run time. A theme's mode comes from the
+  luminance of its background. Themes bring `cursor_text` and `selection_text`, which the
+  emulator draws.
 - Pasted clipboard images (#3, decided on 2026-11-23) are saved as PNG in the OS cache folder
   (`~/.cache/tterm/images/`, `~/Library/Caches/tterm/images/`,
   `%LOCALAPPDATA%\tterm\cache\images\`), never in Downloads or `/tmp`, so a resumed agent

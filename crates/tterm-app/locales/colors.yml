@@ -1,17 +1,41 @@
-# The Colors page of Settings (#30, design F3).
+# The Colors page of Settings (#30, #72, design F6).
 _version: 2
-"colors.scheme":
-  en: "Scheme"
-  es: "Esquema"
-"colors.scheme_description":
-  en: "The colors programs ask for (ls, git, vim) in the dark theme. Saved in settings.toml."
-  es: "Los colores que piden los programas (ls, git, vim) en el tema oscuro. Se guardan en settings.toml."
-"colors.kitty":
-  en: "kitty"
-  es: "kitty"
-"colors.reset":
-  en: "Reset"
-  es: "Restablecer"
+"colors.mode":
+  en: "Mode"
+  es: "Modo"
+"colors.mode_description":
+  en: "Each mode has its theme and its changes. The terminal follows the mode of Appearance, %{mode} now."
+  es: "Cada modo tiene su tema y sus retoques. La terminal sigue el modo de Apariencia, ahora el %{mode}."
+"colors.mode_dark":
+  en: "Dark"
+  es: "Oscuro"
+"colors.mode_light":
+  en: "Light"
+  es: "Claro"
+"colors.theme":
+  en: "Theme"
+  es: "Tema"
+"colors.theme_description_dark":
+  en: "%{count} dark themes. Picking another one clears your changes."
+  es: "%{count} temas oscuros. Al cambiar de tema se borran los retoques."
+"colors.theme_description_light":
+  en: "%{count} light themes. Picking another one clears your changes."
+  es: "%{count} temas claros. Al cambiar de tema se borran los retoques."
+"colors.default_dark":
+  en: "Tanis (default)"
+  es: "Tanis (por defecto)"
+"colors.default_light":
+  en: "Tanis light (default)"
+  es: "Tanis claro (por defecto)"
+"colors.reset_one":
+  en: "Reset 1 change"
+  es: "Restablecer 1 retoque"
+"colors.reset_many":
+  en: "Reset %{count} changes"
+  es: "Restablecer %{count} retoques"
+"colors.changed":
+  en: "changed · theme: %{value}"
+  es: "retocado · tema: %{value}"
 "colors.normal":
   en: "Normal"
   es: "Normal"
@@ -54,9 +78,21 @@ _version: 2
 "colors.cursor":
   en: "Cursor"
   es: "Cursor"
+"colors.cursor_text":
+  en: "Cursor text"
+  es: "Texto del cursor"
 "colors.selection":
   en: "Selection"
   es: "Selección"
+"colors.selection_text":
+  en: "Selection text"
+  es: "Texto de la selección"
+"colors.cell_text":
+  en: "Own colors"
+  es: "Los del texto"
+"colors.selection_text_inverted":
+  en: "Inverted selection: the text takes the background."
+  es: "Selección invertida: el texto toma el fondo."
 "colors.invert":
   en: "Invert"
   es: "Invertir"

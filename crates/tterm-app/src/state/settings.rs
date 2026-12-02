@@ -10,7 +10,9 @@ use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
+use tterm_term::ColorScheme;
 
+use super::colors::Mode;
 use super::config::config_dir;
 use super::locale::LanguageChoice;
 use super::profiles::ProfileConfig;
@@ -241,14 +243,67 @@ pub struct Settings {
     /// The order of the profiles in the menus and their number shortcuts (#32), by name.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub profile_order: Vec<String>,
-    /// The terminal colors changed by the user, `[colors]` (see `state::colors`).
+    /// The bundled color theme of the dark mode (#72); empty for the default.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub color_theme: String,
+    /// The bundled color theme of the light mode (#72); empty for the default.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub color_theme_light: String,
+    /// The dark mode's colors changed by the user, `[colors]` (see `state::colors`).
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub colors: BTreeMap<String, String>,
+    /// The light mode's colors changed by the user, `[colors_light]`.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub colors_light: BTreeMap<String, String>,
     /// The user's own profiles. Last: TOML writes tables after the plain values.
     pub profiles: Vec<ProfileConfig>,
 }
 
 impl Settings {
+    /// The color theme of `mode`, empty for the default.
+    pub fn color_theme(&self, mode: Mode) -> &str {
+        match mode {
+            Mode::Dark => &self.color_theme,
+            Mode::Light => &self.color_theme_light,
+        }
+    }
+
+    /// The user's colors of `mode`.
+    pub fn colors(&self, mode: Mode) -> &BTreeMap<String, String> {
+        match mode {
+            Mode::Dark => &self.colors,
+            Mode::Light => &self.colors_light,
+        }
+    }
+
+    /// The user's colors of `mode`, to change them.
+    pub fn colors_mut(&mut self, mode: Mode) -> &mut BTreeMap<String, String> {
+        match mode {
+            Mode::Dark => &mut self.colors,
+            Mode::Light => &mut self.colors_light,
+        }
+    }
+
+    /// Picks the theme of `mode` (empty for the default) and clears that mode's colors, which
+    /// were changes to the old theme.
+    pub fn set_color_theme(&mut self, mode: Mode, theme: &str) {
+        match mode {
+            Mode::Dark => self.color_theme = theme.to_string(),
+            Mode::Light => self.color_theme_light = theme.to_string(),
+        }
+        self.colors_mut(mode).clear();
+    }
+
+    /// The base scheme of `mode`, without the user's colors.
+    pub fn base_scheme(&self, mode: Mode) -> ColorScheme {
+        super::colors::base_scheme(mode, self.color_theme(mode))
+    }
+
+    /// The terminal colors of `mode`: its theme with the user's colors.
+    pub fn scheme(&self, mode: Mode) -> ColorScheme {
+        super::colors::with_colors(self.base_scheme(mode), self.colors(mode))
+    }
+
     /// The start folder, expanded; `None` (the home folder) when unset or not a folder.
     pub fn start_folder_path(&self, home: Option<&Path>) -> Option<PathBuf> {
         let folder = self.start_folder.as_deref()?;
@@ -283,7 +338,10 @@ impl Default for Settings {
             default_profile: None,
             hidden_profiles: Vec::new(),
             profile_order: Vec::new(),
+            color_theme: String::new(),
+            color_theme_light: String::new(),
             colors: BTreeMap::new(),
+            colors_light: BTreeMap::new(),
             profiles: Vec::new(),
         }
     }
@@ -440,12 +498,34 @@ fn parse_settings(content: &str) -> Settings {
             .map(String::from)
             .collect();
     }
-    if let Some(colors) = table.get("colors").and_then(toml::Value::as_table) {
+    for (key, mode) in [
+        ("color_theme", Mode::Dark),
+        ("color_theme_light", Mode::Light),
+    ] {
+        let Some(name) = text(key).map(|name| name.trim().to_string()) else {
+            continue;
+        };
+        if name.is_empty() {
+            continue;
+        }
+        if super::themes::find(&name).is_none() {
+            log::warn!("ignoring the color theme {name}: not a bundled theme");
+            continue;
+        }
+        match mode {
+            Mode::Dark => settings.color_theme = name,
+            Mode::Light => settings.color_theme_light = name,
+        }
+    }
+    for (table_name, mode) in [("colors", Mode::Dark), ("colors_light", Mode::Light)] {
+        let Some(colors) = table.get(table_name).and_then(toml::Value::as_table) else {
+            continue;
+        };
         for (name, value) in colors {
             match (super::colors::ColorKey::parse(name), value.as_str()) {
                 (Some(key), Some(value)) if super::colors::is_valid(key, value) => {
                     settings
-                        .colors
+                        .colors_mut(mode)
                         .insert(name.clone(), value.trim().to_string());
                 }
                 _ => log::warn!("ignoring the color {name}: unknown or not #rrggbb"),
@@ -645,6 +725,9 @@ mod tests {
                 ("color4".to_string(), "#3355ff".to_string()),
                 ("selection".to_string(), "#264f78".to_string()),
             ]),
+            color_theme: "Catppuccin Mocha".to_string(),
+            color_theme_light: "Catppuccin Latte".to_string(),
+            colors_light: BTreeMap::from([("cursor_text".to_string(), "#101010".to_string())]),
             profiles: vec![
                 ProfileConfig {
                     name: "claude · telaio".to_string(),

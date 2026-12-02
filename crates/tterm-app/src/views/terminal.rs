@@ -1625,7 +1625,7 @@ fn paint_grid(data: &PaintData, bounds: Bounds<Pixels>, window: &mut Window, cx:
         match shape {
             CursorShape::Block => {
                 window.paint_quad(fill(Bounds::new(at, size(width, metrics.height)), color));
-                // The character under the cursor, in the background color.
+                // The character under the cursor, in the cursor text color (#72).
                 if let Some((text, run)) = char_at(frame, cursor.row, cursor.col) {
                     let mut cursor_font = regular.clone();
                     if run.bold {
@@ -1634,7 +1634,7 @@ fn paint_grid(data: &PaintData, bounds: Bounds<Pixels>, window: &mut Window, cx:
                     paint_cells(
                         &text,
                         cursor_font,
-                        rgb(frame.background),
+                        rgb(cursor.text),
                         false,
                         false,
                         if cursor.wide { 2 } else { 1 },

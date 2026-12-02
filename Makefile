@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help run build release check lint lint-fix format format-check test clean docs screenshots
+.PHONY: help run build release check lint lint-fix format format-check test clean docs screenshots themes
 
 help:
 	@echo "Usage: make [target]"
@@ -17,6 +17,7 @@ help:
 	@echo "  clean         Remove build artifacts"
 	@echo "  docs          Build the user documentation of the website into site/docs/"
 	@echo "  screenshots   Regenerate the website screenshots (site/img)"
+	@echo "  themes        Refresh the bundled color themes from iTerm2-Color-Schemes"
 	@echo ""
 	@echo "libghostty-vt is built from source with Zig 0.17 on Linux (pacman -S zig)."
 
@@ -55,3 +56,6 @@ docs:
 
 screenshots:
 	site/screenshots/capture.sh
+
+themes:
+	python3 crates/tterm-app/assets/themes/update.py

@@ -36,15 +36,22 @@ description: Every setting of Tanis Terminal, in the Settings window and in sett
 <p>CaskaydiaCove Nerd Font Mono (Cascadia Code with the Nerd Font icons), JetBrains Mono, Fira Code, Noto Sans Mono and Geist Mono come with Tanis Terminal and work on every system. The font list also offers every font installed, with a search box. Whatever the font, the Nerd Font icons that prompts and tools draw (folders, git branches, languages) come from the bundled Symbols Nerd Font Mono when the font lacks them.</p>
 
 <h2 id="colors">Colors</h2>
-<p>Settings, Colors changes the colors of the dark theme: the 16 colors programs ask for (black, red, green, yellow, blue, magenta, cyan and white, normal and bright), the background, the text, the cursor and the selection. Click a color, then pick another one or type its hex value. <strong>Reset</strong> goes back to the default palette. The light theme keeps its own colors.</p>
-<p>Only the colors you change are written, in a <code>[colors]</code> table:</p>
+<p>Each mode, dark and light, has its own colors: a theme and the changes made on top of it. Settings, Colors edits one mode at a time, the one in use when it opens; the terminal always follows the mode of Appearance.</p>
+<p><strong>Theme</strong> lists the themes of the mode, with a search box: 696 dark and 217 light themes from <a href="https://github.com/mbadolato/iTerm2-Color-Schemes">iTerm2-Color-Schemes</a> (Catppuccin, Dracula, Gruvbox, Nord, Solarized and many more), plus Tanis, the default. Picking another theme clears the changes of that mode.</p>
+<p>Below it come the 16 colors programs ask for (black, red, green, yellow, blue, magenta, cyan and white, normal and bright), the background, the text, the cursor, the text under a block cursor, the selection and the text of the selection. Clicking a color opens the picker, which also takes a hex value. A dot marks each changed color, and <strong>Reset</strong> goes back to the theme as it comes.</p>
+<p>The theme is saved by name, and only the changed colors are written, in a <code>[colors]</code> table for the dark mode and <code>[colors_light]</code> for the light one:</p>
 ```toml title="settings.toml"
+color_theme = "Catppuccin Mocha"
+color_theme_light = "Catppuccin Latte"
+
 [colors]
-background = "#101010"
-color4 = "#3355ff"
+cursor = "#ff9e64"
 selection = "#264f78"
+
+[colors_light]
+color4 = "#3355ff"
 ```
-<p>Keys are <code>color0</code> to <code>color15</code>, <code>background</code>, <code>foreground</code>, <code>cursor</code> and <code>selection</code>, with <code>#rrggbb</code> values. <code>selection = "invert"</code>, the default, swaps the text and background colors of the selected cells. The default palette is <code>#000000 #cc0403 #19cb00 #cecb00 #0d73cc #cb1ed1 #0dcdcd #dddddd</code>, then the bright ones <code>#767676 #f2201f #23fd00 #fffd00 #1a8fff #fd28ff #14ffff #ffffff</code>, text <code>#dddddd</code> on <code>#000000</code> and a <code>#cccccc</code> cursor.</p>
+<p>Keys are <code>color0</code> to <code>color15</code>, <code>background</code>, <code>foreground</code>, <code>cursor</code>, <code>cursor_text</code>, <code>selection</code> and <code>selection_text</code>, with <code>#rrggbb</code> values. <code>selection = "invert"</code>, the default of the dark mode, swaps the text and background colors of the selected cells. An empty or unknown <code>color_theme</code> means the default: in the dark mode the palette <code>#000000 #cc0403 #19cb00 #cecb00 #0d73cc #cb1ed1 #0dcdcd #dddddd</code>, then the bright ones <code>#767676 #f2201f #23fd00 #fffd00 #1a8fff #fd28ff #14ffff #ffffff</code>, text <code>#dddddd</code> on <code>#000000</code> and a <code>#cccccc</code> cursor.</p>
 
 <h2 id="profiles">Profiles</h2>
 <p>Settings, Profiles edits them; in the file they look like this:</p>
