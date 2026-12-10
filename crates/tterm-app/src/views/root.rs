@@ -65,6 +65,9 @@ pub struct AppView {
     picker: Option<(Entity<ProfilePicker>, Subscription)>,
     /// The agent usage screen, when it is open in place of the terminals.
     usage: Option<(Entity<UsageView>, Subscription)>,
+    /// The terminals on screen at the last render. One that was not, hidden in another tab
+    /// or behind the usage screen, fits its grid without the resize overlay (#76).
+    shown_terminals: Vec<EntityId>,
     /// The category the Settings dialog shows.
     pub(crate) settings_category: super::settings::Category,
     /// The in-app updater: idle, checking, or an update ready (`state/update.rs`).
@@ -197,6 +200,7 @@ impl AppView {
             font_size,
             settings_category: super::settings::Category::default(),
             usage: None,
+            shown_terminals: Vec::new(),
             picker: None,
             update: crate::state::update::UpdateState::default(),
             update_env: crate::state::update::UpdateEnv::detect(),
@@ -415,6 +419,21 @@ impl AppView {
 
     /// The panes of `tab`: the terminals laid out as their tree says, the ones without the focus
     /// dimmed, with separators that resize them when dragged (S1).
+    /// Tells the terminals that come on screen, the active tab's when the usage screen is not
+    /// open, that they were hidden: a window resized meanwhile must not show them resizing.
+    fn mark_shown_terminals(&mut self, active: Option<&Tab>, cx: &mut Context<Self>) {
+        let shown = match active {
+            Some(tab) if self.usage.is_none() => tab.terminals(),
+            _ => Vec::new(),
+        };
+        for terminal in &shown {
+            if !self.shown_terminals.contains(&terminal.entity_id()) {
+                terminal.update(cx, |terminal, _| terminal.fit_quietly());
+            }
+        }
+        self.shown_terminals = shown.iter().map(Entity::entity_id).collect();
+    }
+
     /// The panes of `tab`. `corners` are the radii of the window corners the pane area touches:
     /// the pane in a corner rounds its background there.
     fn render_panes(&self, tab: &Tab, corners: [Pixels; 4], cx: &mut Context<Self>) -> AnyElement {
@@ -1289,7 +1308,15 @@ impl AppView {
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let (hover, pressed) = (palette.hover, palette.pressed);
+        // The active tab is the terminal's color, pure black in Dark: the bar's translucent
+        // hover barely shows over it, so its close button takes the bar's color (#75).
+        let (hover, pressed) = if active {
+            let bar = palette.tab_bar_bg();
+            (bar, palette.pressed_over(bar))
+        } else {
+            (palette.hover, palette.pressed)
+        };
+        let hover_fg = palette.fg;
         let group = SharedString::from(format!("tab-{index}"));
         let closable = self.tabs.closable();
         let close = div()
@@ -1307,8 +1334,8 @@ impl AppView {
                     .invisible()
                     .group_hover(group.clone(), |style| style.visible())
             })
-            .hover(move |style| style.bg(hover))
-            .active(move |style| style.bg(pressed))
+            .hover(move |style| style.bg(hover).text_color(hover_fg))
+            .active(move |style| style.bg(pressed).text_color(hover_fg))
             .tooltip(|window, cx| {
                 Tooltip::new(SharedString::from(t!("tabs.close")))
                     .action(&CloseTab, Some(CONTEXT))
@@ -1669,6 +1696,7 @@ impl Render for AppView {
         let palette = cx.palette();
         let active = self.tabs.active().cloned();
         self.update_window_title(active.as_ref(), window, cx);
+        self.mark_shown_terminals(active.as_ref(), cx);
         // The usage screen takes the whole window; the terminals keep running behind it.
         if let Some((usage, _)) = self.usage.as_ref() {
             return v_flex()

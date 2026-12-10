@@ -168,6 +168,9 @@ pub struct TerminalView {
     resize: ResizeOverlay,
     /// Grows with every resize, so only the last one hides the size.
     resize_wait: u64,
+    /// The next fit does not show the resize overlay: the terminal comes back on screen and
+    /// catches up with a window resized while it was hidden (#76).
+    quiet_fit: bool,
     _resize: Task<()>,
     _output: Task<()>,
     /// The focus and blur subscriptions in the tab's window.
@@ -292,6 +295,7 @@ impl TerminalView {
             grid_local: Bounds::default(),
             grid_area: Size::default(),
             resize: ResizeOverlay::Hidden,
+            quiet_fit: false,
             resize_wait: 0,
             _resize: Task::ready(()),
             grid_origin: Point::default(),
@@ -1254,11 +1258,13 @@ impl TerminalView {
         );
         let previous = self.emulator.size();
         let area = std::mem::replace(&mut self.grid_area, bounds.size);
+        let quiet = std::mem::take(&mut self.quiet_fit);
         if size == previous {
             return;
         }
-        // Only the window's size shows it: not the first layout, nor a zoom of the font.
-        if previous != GridSize::default() && area != bounds.size {
+        // Only the window's size shows it: not the first layout, nor a zoom of the font, nor a
+        // terminal coming back on screen.
+        if previous != GridSize::default() && area != bounds.size && !quiet {
             self.show_resize(cx);
         }
         if let Err(error) = self.emulator.resize(size) {
@@ -1283,6 +1289,11 @@ impl Focusable for TerminalView {
 }
 
 impl TerminalView {
+    /// Fits the grid without the resize overlay the next time, see `quiet_fit`.
+    pub(crate) fn fit_quietly(&mut self) {
+        self.quiet_fit = true;
+    }
+
     /// Sets the radii of the window corners the terminal sits in, see `corners`.
     pub(crate) fn set_corners(&mut self, corners: Corners<Pixels>) {
         self.corners = corners;
