@@ -265,10 +265,28 @@ impl AppView {
         self.join.spring = Some((index, position, task));
     }
 
+    /// A pane of this window dragged with Alt moved to `position`: over the bar, the accent line
+    /// marks the slot where its tab will open, as for a tab of another window (#79, J6).
+    pub(super) fn track_own_bar(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+        let slot = match self.landing_at(position, cx) {
+            Some(Landing::Bar(slot)) => Some(slot),
+            _ => None,
+        };
+        if self.join.slot != slot {
+            self.join.slot = slot;
+            cx.set_global(super::PaneOverBar(slot.is_some()));
+            cx.notify();
+        }
+    }
+
     /// The drag of a tab ended in this window: a tab over a pane joins it (J1), and so does a
     /// pane (J5).
     pub(super) fn finish_tab_drag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.join.spring = None;
+        if self.join.external.is_none() {
+            self.join.slot = None;
+        }
+        cx.set_global(super::PaneOverBar(false));
         let dragging = self.join.dragging.take();
         let pane = self.join.pane.take();
         let drop = self.join.drop.take();
@@ -638,14 +656,16 @@ impl AppView {
         Some(TabDrop { terminal, side })
     }
 
-    /// A pane dragged with Alt was dropped on the bar: it opens a tab of its own (J5). The drop
-    /// stops the mouse up there, so the drag ends here too.
+    /// A pane dragged with Alt was dropped on the bar: it opens a tab of its own at the marked
+    /// slot (J5, #79). The drop stops the mouse up there, so the drag ends here too.
     pub(super) fn drop_pane_on_bar(
         &mut self,
         terminal: &Entity<TerminalView>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let slot = self.join.slot;
+        cx.set_global(super::PaneOverBar(false));
         self.join = JoinState {
             panes_bounds: self.join.panes_bounds.clone(),
             alt: self.join.alt,
@@ -653,7 +673,18 @@ impl AppView {
             bar_bounds: self.join.bar_bounds.clone(),
             ..JoinState::default()
         };
-        self.move_pane_to_tab(terminal, window, cx);
+        match slot {
+            Some(slot) => {
+                if !self.detach_pane(terminal, cx) {
+                    return;
+                }
+                log::info!("moving a pane to a new tab");
+                self.tabs.insert(slot, Tab::new(terminal.clone()));
+                self.focus_active(window, cx);
+                cx.notify();
+            }
+            None => self.move_pane_to_tab(terminal, window, cx),
+        }
     }
 
     /// Moves the pane of `terminal` to a tab of its own, the last one, active (J5).

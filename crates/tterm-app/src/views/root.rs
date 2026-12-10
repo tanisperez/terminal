@@ -1532,14 +1532,32 @@ impl DraggedTab {
     }
 }
 
+/// Whether a pane dragged with Alt is over its own bar, where the accent line marks the slot
+/// of its new tab (#79): the floating tab then moves right of the pointer to show the line.
+#[derive(Default)]
+pub(super) struct PaneOverBar(pub bool);
+
+impl Global for PaneOverBar {}
+
+/// Space between the pointer and the floating tab while it is moved right of the pointer.
+const SLOT_CLEARANCE: f32 = 10.0;
+
 impl Render for DraggedTab {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // gpui draws the view at the pointer minus `grab`: the padding brings the tab back
         // under the pointer, which then rests on it at `DRAG_ANCHOR` or closer to its corner.
-        let pad = point(
-            (self.grab.x - DRAG_ANCHOR.x).max(px(0.0)),
-            (self.grab.y - DRAG_ANCHOR.y).max(px(0.0)),
-        );
+        let over_bar = self.pane.is_some() && cx.try_global::<PaneOverBar>().is_some_and(|g| g.0);
+        let pad = if over_bar {
+            point(
+                self.grab.x + px(SLOT_CLEARANCE),
+                (self.grab.y - DRAG_ANCHOR.y).max(px(0.0)),
+            )
+        } else {
+            point(
+                (self.grab.x - DRAG_ANCHOR.x).max(px(0.0)),
+                (self.grab.y - DRAG_ANCHOR.y).max(px(0.0)),
+            )
+        };
         div().pl(pad.x).pt(pad.y).child(self.render_tab(cx))
     }
 }
@@ -1754,6 +1772,14 @@ impl Render for AppView {
                     let inside = Bounds::new(point(px(0.0), px(0.0)), window.viewport_size())
                         .contains(&position);
                     view.tab_drag_outside = (!inside).then_some(index);
+                    if view.join.pane.is_some() {
+                        if inside {
+                            view.track_own_bar(position, cx);
+                        } else if view.join.slot.take().is_some() {
+                            cx.set_global(PaneOverBar(false));
+                            cx.notify();
+                        }
+                    }
                     if inside {
                         view.leave_external(cx);
                     } else {
