@@ -689,7 +689,7 @@ impl AppView {
         let tab = Tab::new(terminal.clone());
         log::info!("moving a pane to a new window");
         cx.defer(move |cx| {
-            crate::open_window(cx, settings, crate::FirstTabs::Moved(tab), None, None);
+            crate::open_window(cx, settings, crate::FirstTabs::Moved(tab), None, None).detach();
         });
         self.focus_active(window, cx);
         cx.notify();

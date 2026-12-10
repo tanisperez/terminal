@@ -266,7 +266,13 @@ impl UsageView {
             .collect();
     }
 
-    fn render_header(&self, palette: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
+    /// The bar of the screen. `corners` are the window's top corners, inside the frame's border.
+    fn render_header(
+        &self,
+        palette: &Palette,
+        corners: Corners<Pixels>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let (hover, pressed) = (palette.hover, palette.pressed);
         let mut periods = SegmentedControl::new("usage-period");
         for period in Period::ALL {
@@ -313,6 +319,8 @@ impl UsageView {
             .h(px(TAB_BAR_HEIGHT))
             .when(!cfg!(target_os = "macos"), |bar| bar.pl(px(10.0)))
             .bg(palette.tab_bar_bg())
+            .rounded_tl(corners.top_left)
+            .rounded_tr(corners.top_right)
             .border_color(palette.tab_bar_border())
             .child(
                 h_flex()
@@ -666,8 +674,10 @@ fn scrolled(id: &'static str, scroll: &ScrollHandle, content: impl IntoElement) 
 }
 
 impl Render for UsageView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = cx.palette();
+        // The window's corners, inside the frame's border.
+        let radii = telaio_app::window::content_corner_radii(window, cx);
         let body = match (&self.files, &self.summary, &self.insights) {
             (None, _, _) => div()
                 .flex_1()
@@ -705,12 +715,20 @@ impl Render for UsageView {
             .track_focus(&self.focus)
             .size_full()
             .bg(crate::theme::palette::terminal_bg(cx))
+            // The window's rounded corners on Linux (telaio's `window.radius`).
+            .map(|screen| {
+                screen
+                    .rounded_tl(radii.top_left)
+                    .rounded_tr(radii.top_right)
+                    .rounded_br(radii.bottom_right)
+                    .rounded_bl(radii.bottom_left)
+            })
             .text_color(palette.fg)
             .text_size(px(13.0))
             .on_action(
                 cx.listener(|_, _: &crate::actions::CloseUsage, _, cx| cx.emit(UsageEvent::Close)),
             )
-            .child(self.render_header(&palette, cx))
+            .child(self.render_header(&palette, radii, cx))
             .child(body)
     }
 }

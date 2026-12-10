@@ -132,7 +132,7 @@ impl ProfilePicker {
 }
 
 impl Render for ProfilePicker {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = cx.palette();
         let (hover, accent_subtle) = (palette.hover, palette.accent_subtle);
         let last = self
@@ -211,6 +211,15 @@ impl Render for ProfilePicker {
             .absolute()
             .inset_0()
             .bg(palette.scrim)
+            // Over the whole window: it rounds the window's corners on Linux.
+            .map(|scrim| {
+                let radii = telaio_app::window::content_corner_radii(window, cx);
+                scrim
+                    .rounded_tl(radii.top_left)
+                    .rounded_tr(radii.top_right)
+                    .rounded_br(radii.bottom_right)
+                    .rounded_bl(radii.bottom_left)
+            })
             .flex()
             .justify_center()
             .items_start()

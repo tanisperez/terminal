@@ -28,8 +28,8 @@ Expo/React Native conventions here.
   prefix `TTERM_`, website `terminal.tanis.codes`, repository `tanisperez/terminal` (decided on
   2026-11-23).
 - License: Apache-2.0, as Postino. Ghostty (MIT) is credited in `NOTICE`.
-- Stack: Rust (edition 2024, stable toolchain) + `gpui-kit` 0.10.0 + telaio (`telaio-ui`,
-  `telaio-app`) pinned to one tag in `[workspace.dependencies]` (`v0.34.0` today).
+- Stack: Rust (edition 2024, stable toolchain) + `gpui-kit` 0.13.0 + telaio (`telaio-ui`,
+  `telaio-app`) pinned to one tag in `[workspace.dependencies]` (`v0.37.0` today).
   `cargo tree -d --depth 0 | grep gpui` must stay empty.
 - Emulator: `ghostty-vt` 0.9 (libghostty-vt 1.0.1). On Linux and Windows MSVC its build script
   compiles libghostty-vt from source with **Zig 0.17** (`pacman -S zig`); macOS and Windows GNU
@@ -70,6 +70,10 @@ Expo/React Native conventions here.
 - The tab bar is the title bar and always shows, with one tab too (A4, U, decided on
   2026-11-23). A single tab has no close button: closing it is closing the window. The grid is
   centered across and starts at the top, under the bar (A4, C).
+- Rounded corners on Linux (#74, decided on 2026-12-10): telaio rounds the client drawn frame
+  (10 px, Breeze's radius on Wayland). What paints a background in a window corner (the bar, a
+  pane in a corner and its overlays, the usage screen, the profile picker) rounds it with
+  `telaio_app::window::content_corner_radii`, inside the frame's border.
 - Settings apply at once and are saved, as every app on telaio (shared rules, section 10), not
   with the Cancel and Save buttons of board F.
 - The default theme is Dark, the pure black of the design. Its terminal colors are the author's

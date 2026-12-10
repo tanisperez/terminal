@@ -415,9 +415,11 @@ impl AppView {
 
     /// The panes of `tab`: the terminals laid out as their tree says, the ones without the focus
     /// dimmed, with separators that resize them when dragged (S1).
-    fn render_panes(&self, tab: &Tab, cx: &mut Context<Self>) -> AnyElement {
+    /// The panes of `tab`. `corners` are the radii of the window corners the pane area touches:
+    /// the pane in a corner rounds its background there.
+    fn render_panes(&self, tab: &Tab, corners: [Pixels; 4], cx: &mut Context<Self>) -> AnyElement {
         let multiple = tab.panes.len() > 1;
-        self.render_pane_tree(&tab.panes, Vec::new(), &tab.focused, multiple, cx)
+        self.render_pane_tree(&tab.panes, Vec::new(), &tab.focused, multiple, corners, cx)
     }
 
     fn render_pane_tree(
@@ -426,10 +428,20 @@ impl AppView {
         path: Vec<bool>,
         focused: &Entity<TerminalView>,
         multiple: bool,
+        corners: [Pixels; 4],
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let [top_left, top_right, bottom_right, bottom_left] = corners;
         match tree {
             PaneTree::Leaf(terminal) => {
+                terminal.update(cx, |terminal, _| {
+                    terminal.set_corners(Corners {
+                        top_left,
+                        top_right,
+                        bottom_right,
+                        bottom_left,
+                    })
+                });
                 let dim = multiple && terminal != focused;
                 let veil = crate::theme::palette::scheme(cx).background;
                 let preview = self
@@ -461,6 +473,10 @@ impl AppView {
                             div()
                                 .absolute()
                                 .inset_0()
+                                .rounded_tl(top_left)
+                                .rounded_tr(top_right)
+                                .rounded_br(bottom_right)
+                                .rounded_bl(bottom_left)
                                 .bg(crate::theme::palette::rgb(veil).opacity(0.45)),
                         )
                     })
@@ -482,8 +498,17 @@ impl AppView {
                 first_path.push(false);
                 let mut second_path = path.clone();
                 second_path.push(true);
-                let first = self.render_pane_tree(first, first_path, focused, multiple, cx);
-                let second = self.render_pane_tree(second, second_path, focused, multiple, cx);
+                let (first_corners, second_corners) = panes::split_corners(axis, corners);
+                let first =
+                    self.render_pane_tree(first, first_path, focused, multiple, first_corners, cx);
+                let second = self.render_pane_tree(
+                    second,
+                    second_path,
+                    focused,
+                    multiple,
+                    second_corners,
+                    cx,
+                );
                 let palette = cx.palette();
                 let line = palette.border;
                 let accent = palette.accent;
@@ -668,7 +693,8 @@ impl AppView {
                 crate::FirstTabs::Folders(Vec::new()),
                 None,
                 None,
-            );
+            )
+            .detach();
         });
     }
 
@@ -695,7 +721,7 @@ impl AppView {
         log::info!("moving a tab to a new window");
         // The new window opens once this update ends: it builds a view of its own.
         cx.defer(move |cx| {
-            crate::open_window(cx, settings, crate::FirstTabs::Moved(tab), bounds, None);
+            crate::open_window(cx, settings, crate::FirstTabs::Moved(tab), bounds, None).detach();
         });
         self.focus_active(window, cx);
         cx.notify();
@@ -951,7 +977,13 @@ impl AppView {
         self.settings.theme == ThemeChoice::System
     }
 
-    fn render_bar(&mut self, palette: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
+    /// The tab bar. `corners` are the window's top corners, inside the frame's border.
+    fn render_bar(
+        &mut self,
+        palette: &Palette,
+        corners: Corners<Pixels>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         // When the tabs do not fit, the strip scrolls and shows arrows and a list of the tabs,
         // as telaio's `DocumentTabs` in Postino and ted. A new active tab is scrolled into view.
         let active_index = self.tabs.active_index();
@@ -1148,6 +1180,8 @@ impl AppView {
             .h(px(TAB_BAR_HEIGHT))
             .when(!cfg!(target_os = "macos"), |bar| bar.pl(px(0.0)))
             .bg(bar_bg)
+            .rounded_tl(corners.top_left)
+            .rounded_tr(corners.top_right)
             .border_b_0()
             // Where the bar is, for a tab dropped here from another window (#66, J6): the row
             // is positioned, so the canvas covers it.
@@ -1648,12 +1682,20 @@ impl Render for AppView {
         // A translucent window (#31) leaves the ground to the terminals, so their background is
         // not painted twice.
         let opaque = crate::theme::palette::opaque(cx);
+        // On Linux the window is rounded (telaio's `window.radius`): what paints a background
+        // in a corner rounds it too, inside the frame's border.
+        let radii = telaio_app::window::content_corner_radii(window, cx);
+        let pane_corners = [px(0.0), px(0.0), radii.bottom_right, radii.bottom_left];
         v_flex()
             .key_context(CONTEXT)
             .relative()
             .size_full()
             .when(opaque, |root| {
                 root.bg(crate::theme::palette::terminal_bg(cx))
+                    .rounded_tl(radii.top_left)
+                    .rounded_tr(radii.top_right)
+                    .rounded_br(radii.bottom_right)
+                    .rounded_bl(radii.bottom_left)
             })
             .text_color(palette.fg)
             .on_action(cx.listener(Self::new_tab))
@@ -1746,13 +1788,15 @@ impl Render for AppView {
             .on_action(cx.listener(Self::open_shortcuts))
             .on_action(cx.listener(Self::open_usage))
             .on_action(cx.listener(Self::open_picker))
-            .child(self.render_bar(&palette, cx))
+            .child(self.render_bar(&palette, radii, cx))
             .child(
                 div()
                     .relative()
                     .flex_1()
                     .min_h_0()
-                    .when_some(active, |area, tab| area.child(self.render_panes(&tab, cx)))
+                    .when_some(active, |area, tab| {
+                        area.child(self.render_panes(&tab, pane_corners, cx))
+                    })
                     .child({
                         let cell = self.join.panes_bounds.clone();
                         canvas(move |bounds, _, _| cell.set(bounds), |_, _, _, _| {})

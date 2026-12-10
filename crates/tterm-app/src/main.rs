@@ -42,21 +42,21 @@ pub enum FirstTabs {
 
 /// Opens a window of tterm with `first` in it, at `bounds` (the platform's place and the default
 /// size when `None`). `saved` is the size saved by the last window closed, for the first one.
-/// Returns whether it opened.
+/// The task says whether it opened.
 pub fn open_window(
     cx: &mut App,
     settings: state::settings::Settings,
     first: FirstTabs,
     bounds: Option<WindowBounds>,
     saved: Option<WindowState>,
-) -> bool {
+) -> Task<bool> {
     let mut window_options = window::options(cx, &IDENTITY, WINDOW_SIZES);
     window_options.window_background = window_background(&settings);
     if bounds.is_some() {
         window_options.window_bounds = bounds;
     }
     let theme_choice = settings.theme;
-    cx.open_window(window_options, move |window, cx| {
+    let opening = cx.open_window(window_options, move |window, cx| {
         telaio_ui::ThemeChoice::from(theme_choice).apply(Some(window), cx);
         let view = cx.new(|cx| AppView::new(settings, first, window, cx));
         remember_window_size(saved, &view, window, cx);
@@ -73,9 +73,13 @@ pub fn open_window(
         });
         theme::clear_surface(cx);
         cx.new(|cx| Root::new(view, window, cx))
+    });
+    cx.spawn(async move |_| {
+        opening
+            .await
+            .map_err(|error| log::error!("could not open a window: {error}"))
+            .is_ok()
     })
-    .map_err(|error| log::error!("could not open a window: {error}"))
-    .is_ok()
 }
 
 fn main() -> ExitCode {
@@ -151,9 +155,11 @@ fn main() -> ExitCode {
         let saved_window = state::window::load();
         let bounds = saved_window.map(|saved| saved_window_bounds(&saved, WINDOW_SIZES, cx));
         cx.spawn(async move |cx| {
-            let opened = cx.update(|cx| {
-                open_window(cx, settings, FirstTabs::Folders(dirs), bounds, saved_window)
-            });
+            let opened = cx
+                .update(|cx| {
+                    open_window(cx, settings, FirstTabs::Folders(dirs), bounds, saved_window)
+                })
+                .await;
             // Opening the very first window failing is not recoverable.
             #[allow(clippy::panic)]
             if !opened {

@@ -12,6 +12,24 @@ pub enum Axis {
     Vertical,
 }
 
+/// The window corners each half of a split touches, out of the `corners` the split touches:
+/// side by side, the first half takes the left ones; stacked, the top ones. Corners are in the
+/// order top left, top right, bottom right, bottom left, as gpui's.
+pub fn split_corners<T: Copy + Default>(axis: Axis, corners: [T; 4]) -> ([T; 4], [T; 4]) {
+    let none = T::default();
+    let [top_left, top_right, bottom_right, bottom_left] = corners;
+    match axis {
+        Axis::Horizontal => (
+            [top_left, none, none, bottom_left],
+            [none, top_right, bottom_right, none],
+        ),
+        Axis::Vertical => (
+            [top_left, top_right, none, none],
+            [none, none, bottom_right, bottom_left],
+        ),
+    }
+}
+
 /// A direction to move the focus or a separator.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Direction {
@@ -450,6 +468,19 @@ pub fn roomiest_axis(width: f32, height: f32) -> Axis {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_half_of_a_split_takes_the_corners_on_its_side() {
+        let corners = [1, 2, 3, 4];
+        assert_eq!(
+            split_corners(Axis::Horizontal, corners),
+            ([1, 0, 0, 4], [0, 2, 3, 0])
+        );
+        assert_eq!(
+            split_corners(Axis::Vertical, corners),
+            ([1, 2, 0, 0], [0, 0, 3, 4])
+        );
+    }
     use pretty_assertions::assert_eq;
 
     /// A on the left, B over C on the right.

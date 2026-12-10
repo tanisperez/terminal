@@ -110,6 +110,9 @@ pub struct TerminalView {
     pty: Option<Pty>,
     focus: FocusHandle,
     frame: Frame,
+    /// The radii of the window corners the terminal sits in (rounded on Linux): its background
+    /// and its overlays round them. Set by the root view, which lays the panes out.
+    corners: Corners<Pixels>,
     font_family: SharedString,
     font_size: f32,
     metrics: Option<(SharedString, f32, CellMetrics)>,
@@ -260,6 +263,7 @@ impl TerminalView {
             pty: None,
             focus: cx.focus_handle(),
             frame: Frame::default(),
+            corners: Corners::default(),
             font_family: tab_font.0.into(),
             font_size: tab_font.1,
             metrics: None,
@@ -1278,6 +1282,13 @@ impl Focusable for TerminalView {
     }
 }
 
+impl TerminalView {
+    /// Sets the radii of the window corners the terminal sits in, see `corners`.
+    pub(crate) fn set_corners(&mut self, corners: Corners<Pixels>) {
+        self.corners = corners;
+    }
+}
+
 impl Render for TerminalView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = cx.palette();
@@ -1311,13 +1322,14 @@ impl Render for TerminalView {
                 (size.cols, size.rows),
                 self.resize,
                 self.font_family.clone(),
+                self.corners,
                 &palette,
             )
         });
         let overlay = self
             .drop_preview
             .as_ref()
-            .map(|preview| drop_overlay(preview, &palette));
+            .map(|preview| drop_overlay(preview, self.corners, &palette));
         // A program that tracks the mouse gets the right button; otherwise it opens the menu.
         let menu = (!self.emulator.mouse_tracking()).then(|| {
             let focus = self.focus.clone();
@@ -1397,6 +1409,7 @@ impl Render for TerminalView {
             .relative()
             .size_full()
             .bg(rgb(self.frame.background).opacity(crate::theme::palette::background_opacity(cx)))
+            .map(|terminal| rounded(terminal, self.corners))
             .px(px(TERMINAL_PADDING_X))
             .py(px(TERMINAL_PADDING_Y))
             .cursor(if self.hover_link.is_some() {
@@ -2020,6 +2033,15 @@ fn mods_of(modifiers: gpui_kit::Modifiers) -> Modifiers {
     }
 }
 
+/// Rounds `element`'s corners by `corners`.
+fn rounded<E: Styled>(element: E, corners: Corners<Pixels>) -> E {
+    element
+        .rounded_tl(corners.top_left)
+        .rounded_tr(corners.top_right)
+        .rounded_br(corners.bottom_right)
+        .rounded_bl(corners.bottom_left)
+}
+
 /// The size of the grid over a scrim while the window is resized, with a dashed frame on the
 /// grid, centered in the view (design C).
 fn resize_overlay(
@@ -2027,6 +2049,7 @@ fn resize_overlay(
     (cols, rows): (u16, u16),
     state: ResizeOverlay,
     mono_font: SharedString,
+    corners: Corners<Pixels>,
     palette: &crate::theme::Palette,
 ) -> AnyElement {
     let overlay = div()
@@ -2035,6 +2058,7 @@ fn resize_overlay(
         .left_0()
         .size_full()
         .bg(palette.scrim)
+        .map(|overlay| rounded(overlay, corners))
         .child(
             div()
                 .absolute()
@@ -2078,7 +2102,11 @@ fn resize_overlay(
 }
 
 /// The overlay of design D: the files about to be dropped and what dropping does.
-fn drop_overlay(preview: &DropPreview, palette: &crate::theme::Palette) -> AnyElement {
+fn drop_overlay(
+    preview: &DropPreview,
+    corners: Corners<Pixels>,
+    palette: &crate::theme::Palette,
+) -> AnyElement {
     let name = preview
         .name()
         .unwrap_or_else(|| crate::state::locale::plural("drop.files", preview.paths.len()));
@@ -2110,6 +2138,7 @@ fn drop_overlay(preview: &DropPreview, palette: &crate::theme::Palette) -> AnyEl
         .size_full()
         .p(px(16.0))
         .bg(palette.scrim)
+        .map(|overlay| rounded(overlay, corners))
         .child(
             gpui_kit::component::v_flex()
                 .size_full()
