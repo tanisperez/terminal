@@ -13,6 +13,7 @@
 
 mod emulator;
 pub mod frame;
+pub mod images;
 pub mod integration;
 pub mod key;
 pub mod pty;
@@ -22,6 +23,7 @@ pub use emulator::{
     SelectionUnit,
 };
 pub use frame::{BgSpan, Cursor, CursorShape, Frame, Line, Rgb, Run, ScrollState};
+pub use images::{ImageLayer, Picture, Placement};
 pub use key::{KeyInput, Modifiers, MouseAction, MouseButton, MouseInput};
 
 /// The version of libghostty-vt this build links, for the About pane and the log.

@@ -15,6 +15,7 @@ use ghostty_vt::terminal::{CursorStyle, Mode, Point, PointCoordinate, PointSpace
 use ghostty_vt::{RenderState, Terminal, TerminalOptions, key, mouse};
 
 use crate::frame::{BgSpan, Cursor, CursorShape, Frame, Line, Rgb, Run, ScrollState};
+use crate::images::Images;
 use crate::key::{KeyInput, MouseAction, MouseButton, MouseInput, is_modifier, physical_key};
 
 /// What went wrong in the emulator. libghostty-vt only fails on out of memory or a value it
@@ -137,6 +138,30 @@ pub struct Emulator {
     selection_text: Option<Rgb>,
     /// The character under a block cursor, `None` for the background color.
     cursor_text: Option<Rgb>,
+    /// The images of the Kitty graphics protocol (#78).
+    images: Images,
+    /// The storage limit libghostty-vt starts with, given back when images are turned on.
+    image_limit: u64,
+}
+
+/// The most bytes of images a terminal keeps when libghostty-vt reports no limit of its own.
+const DEFAULT_IMAGE_LIMIT: u64 = 10 * 1024 * 1024;
+
+thread_local! {
+    /// Whether this thread has the PNG decoder: libghostty-vt keeps one per thread.
+    static PNG_DECODER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Installs the PNG decoder of the Kitty graphics protocol on this thread, once.
+fn install_png_decoder() {
+    if PNG_DECODER.get() {
+        return;
+    }
+    let decoder = Box::new(ghostty_vt::kitty::graphics::RustPngDecoder::new());
+    match ghostty_vt::kitty::graphics::set_png_decoder(Some(decoder)) {
+        Ok(()) => PNG_DECODER.set(true),
+        Err(error) => log::warn!("no PNG decoder for images: {error}"),
+    }
 }
 
 /// The keys that erase a selection in the command at the shell prompt
@@ -178,7 +203,15 @@ impl Emulator {
             size.cell_width_px,
             size.cell_height_px,
         )?;
+        install_png_decoder();
+        let image_limit = terminal
+            .kitty_image_storage_limit()
+            .ok()
+            .filter(|limit| *limit > 0)
+            .unwrap_or(DEFAULT_IMAGE_LIMIT);
         let mut emulator = Self {
+            images: Images::default(),
+            image_limit,
             terminal,
             render: RenderState::new()?,
             rows: RowIterator::new()?,
@@ -682,11 +715,28 @@ impl Emulator {
     /// The current frame. Rebuilds only the rows that changed since the last call, so calling
     /// it when nothing changed costs one query.
     pub fn frame(&mut self) -> Result<&Frame, Error> {
-        self.refresh()?;
+        let changed = self.refresh()?;
+        if let Some(images) = self.images.read(&self.terminal, changed)
+            && images != self.frame.images
+        {
+            self.frame.images = images;
+            if !changed {
+                self.frame.generation += 1;
+            }
+        }
         Ok(&self.frame)
     }
 
-    fn refresh(&mut self) -> Result<(), Error> {
+    /// Turns the images of the Kitty graphics protocol on or off. Off, the terminal keeps none
+    /// and tells programs that ask that it has no images.
+    pub fn set_images(&mut self, on: bool) -> Result<(), Error> {
+        let limit = if on { self.image_limit } else { 0 };
+        self.terminal.set_kitty_image_storage_limit(limit)?;
+        Ok(())
+    }
+
+    /// Reads the screen into the frame. Returns whether the frame changed.
+    fn refresh(&mut self) -> Result<bool, Error> {
         let scrollbar = self.terminal.scrollbar()?;
         let Self {
             terminal,
@@ -728,7 +778,7 @@ impl Emulator {
             wide: at.at_wide_tail,
         });
         if dirty == Dirty::Clean && scroll == frame.scroll && cursor == frame.cursor {
-            return Ok(());
+            return Ok(false);
         }
         let grid_rows = usize::from(snapshot.rows()?);
         let full = dirty == Dirty::Full
@@ -792,7 +842,7 @@ impl Emulator {
         frame.scroll = scroll;
         frame.generation += 1;
         snapshot.clean()?;
-        Ok(())
+        Ok(true)
     }
 }
 
@@ -1095,6 +1145,72 @@ mod tests {
         selection: SelectionStyle::Invert,
         selection_text: None,
     };
+
+    /// An emulator whose cells are 10 by 20 pixels, as images need.
+    fn emulator_with_pixels(cols: u16, rows: u16) -> Emulator {
+        Emulator::new(
+            GridSize {
+                cols,
+                rows,
+                cell_width_px: 10,
+                cell_height_px: 20,
+            },
+            &SCHEME,
+            CursorStyleChoice::Block,
+            1_000_000,
+        )
+        .expect("a terminal")
+    }
+
+    #[test]
+    fn an_rgb_image_is_placed_at_the_cursor() {
+        let mut emulator = emulator_with_pixels(20, 5);
+        emulator.feed(b"ab");
+        // Two pixels, red and green, sent and shown at once (a=T).
+        emulator.feed(b"\x1b_Ga=T,f=24,s=2,v=1;/wAAAP8A\x1b\\");
+        let frame = emulator.frame().expect("a frame");
+        assert_eq!(frame.images.len(), 1);
+        let image = &frame.images[0];
+        assert_eq!((image.col, image.row), (2, 0));
+        assert_eq!((image.picture.width, image.picture.height), (2, 1));
+        assert_eq!(image.picture.rgba, vec![255, 0, 0, 255, 0, 255, 0, 255]);
+        assert_eq!(image.source, [0, 0, 2, 1]);
+        assert_eq!(image.layer, crate::ImageLayer::AboveText);
+    }
+
+    #[test]
+    fn a_png_image_is_decoded() {
+        let mut emulator = emulator_with_pixels(20, 5);
+        emulator.feed(
+            b"\x1b_Ga=T,f=100;iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGNgYPjPJSIHAARnATyXal5/AAAAAElFTkSuQmCC\x1b\\",
+        );
+        let frame = emulator.frame().expect("a frame");
+        assert_eq!(frame.images.len(), 1);
+        assert_eq!(
+            frame.images[0].picture.rgba,
+            vec![0, 0, 255, 255, 10, 20, 30, 255]
+        );
+    }
+
+    #[test]
+    fn images_turned_off_are_not_kept() {
+        let mut emulator = emulator_with_pixels(20, 5);
+        emulator.set_images(false).expect("the limit");
+        emulator.feed(b"\x1b_Ga=T,f=24,s=2,v=1;/wAAAP8A\x1b\\");
+        assert!(emulator.frame().expect("a frame").images.is_empty());
+    }
+
+    #[test]
+    fn a_deleted_image_leaves_the_frame() {
+        let mut emulator = emulator_with_pixels(20, 5);
+        emulator.feed(b"\x1b_Ga=T,i=7,f=24,s=2,v=1;/wAAAP8A\x1b\\");
+        assert_eq!(emulator.frame().expect("a frame").images.len(), 1);
+        let generation = emulator.frame().expect("a frame").generation;
+        emulator.feed(b"\x1b_Ga=d,d=I,i=7\x1b\\");
+        let frame = emulator.frame().expect("a frame");
+        assert!(frame.images.is_empty());
+        assert!(frame.generation > generation);
+    }
 
     fn emulator(cols: u16, rows: u16) -> Emulator {
         Emulator::new(

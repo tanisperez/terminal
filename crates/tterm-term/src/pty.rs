@@ -106,7 +106,7 @@ pub fn terminal_env(version: &str) -> Vec<(OsString, OsString)> {
 /// Starts a program in a new pseudo terminal.
 pub fn spawn(options: &SpawnOptions) -> Result<(Pty, PtyReader), PtyError> {
     let pair = native_pty_system()
-        .openpty(size(options.cols, options.rows))
+        .openpty(size(options.cols, options.rows, (0, 0)))
         .map_err(|error| PtyError::Open(error.to_string()))?;
     let mut command = if options.command.is_empty() {
         CommandBuilder::new_default_prog()
@@ -156,12 +156,16 @@ fn home() -> Option<PathBuf> {
     std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from)
 }
 
-fn size(cols: u16, rows: u16) -> PtySize {
+/// The size of the pseudo terminal, in cells and in pixels from the size of a cell: programs
+/// that draw images read the pixels (`TIOCGWINSZ`) to tell whether they can (#78).
+fn size(cols: u16, rows: u16, (cell_width, cell_height): (u32, u32)) -> PtySize {
+    let (cols, rows) = (cols.max(1), rows.max(1));
+    let pixels = |cells: u16, cell: u32| u16::try_from(u32::from(cells) * cell).unwrap_or(u16::MAX);
     PtySize {
-        rows: rows.max(1),
-        cols: cols.max(1),
-        pixel_width: 0,
-        pixel_height: 0,
+        rows,
+        cols,
+        pixel_width: pixels(cols, cell_width),
+        pixel_height: pixels(rows, cell_height),
     }
 }
 
@@ -178,9 +182,10 @@ impl Pty {
     }
 
     /// Tells the program the new size of the terminal.
-    pub fn resize(&self, cols: u16, rows: u16) -> Result<(), PtyError> {
+    /// Changes the size to `cols` by `rows` cells of `cell` pixels (width, height).
+    pub fn resize(&self, cols: u16, rows: u16, cell: (u32, u32)) -> Result<(), PtyError> {
         self.master
-            .resize(size(cols, rows))
+            .resize(size(cols, rows, cell))
             .map_err(|error| PtyError::Io(error.to_string()))
     }
 
@@ -320,6 +325,14 @@ mod tests {
     #[test]
     fn the_extra_environment_reaches_the_program() {
         assert!(run(&["/bin/sh", "-c", "echo $TTERM_TEST"]).contains("yes"));
+    }
+
+    #[test]
+    fn the_pixels_follow_the_cells() {
+        let size = super::size(80, 24, (9, 18));
+        assert_eq!((size.pixel_width, size.pixel_height), (720, 432));
+        let huge = super::size(4000, 10, (40, 10));
+        assert_eq!(huge.pixel_width, u16::MAX);
     }
 
     #[test]

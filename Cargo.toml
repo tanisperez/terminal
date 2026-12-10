@@ -22,7 +22,7 @@ telaio-app = { git = "https://github.com/tanisperez/telaio", tag = "v0.37.0" }
 telaio-update = { git = "https://github.com/tanisperez/telaio", tag = "v0.37.0" }
 # Terminal emulation: libghostty-vt, Ghostty's VT parser and screen state, linked statically. On
 # Linux and Windows MSVC it is built from source with Zig 0.17.
-ghostty-vt = "0.9.0"
+ghostty-vt = { version = "0.9.0", features = ["png"] }
 # The pseudo terminal the shell runs in (Unix pty, Windows ConPTY), from WezTerm.
 portable-pty = "0.9"
 # The version portable-pty builds, to read the pty's termios (whether the shell's line editor

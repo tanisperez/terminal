@@ -45,6 +45,12 @@ Expo/React Native conventions here.
   folder in `/proc`. A WSL tab runs `wsl.exe --cd <folder> -e sh tterm-wsl.sh`: a launcher
   written next to the scripts, which starts the user's login shell in the distribution with
   the same injection. A folder under `/mnt/<drive>` opens a Windows tab in that drive.
+- Images (#78, decided on 2026-12-10): the Kitty graphics protocol, which libghostty-vt
+  receives and stores (10 MB per terminal, PNG decoded by the `png` feature of `ghostty-vt`).
+  `tterm-term/src/images.rs` reads the visible placements into the frame and
+  `views/terminal.rs` paints them in their three layers. The pseudo terminal reports its size
+  in device pixels, as kitty, so programs size images to the screen. No Sixel: libghostty-vt
+  does not parse it.
 - Programs see `TERM=xterm-ghostty` with Ghostty's terminfo (written to a cache folder by
   `ghostty_vt::terminfo::dir`), `COLORTERM=truecolor` and `TERM_PROGRAM=tterm`.
 - Languages of the UI: **English** (source and fallback) and **Spanish**, as ted.

@@ -25,6 +25,9 @@ tterm-cli = { path = "../tterm-cli" }
 tterm-term = { path = "../tterm-term" }
 tterm-usage = { path = "../tterm-usage" }
 chrono = { workspace = true }
+# The pixels of the images programs place (Kitty graphics protocol, #78), for gpui's
+# `RenderImage`. The version gpui builds, without features of its own.
+image = { version = "0.25", default-features = false }
 
 # The Windows resources, compiled when the target is Windows (build.rs), from any host.
 [build-dependencies]

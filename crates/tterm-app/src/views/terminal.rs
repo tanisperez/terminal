@@ -8,14 +8,15 @@
 
 use std::io::Read as _;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use tterm_term::pty::{self, Pty, SpawnOptions};
 use tterm_term::{
-    CursorShape, Effect, Emulator, Frame, GridSize, KeyInput, Modifiers, MouseAction, MouseInput,
-    SelectionUnit,
+    CursorShape, Effect, Emulator, Frame, GridSize, ImageLayer, KeyInput, Modifiers, MouseAction,
+    MouseInput, SelectionUnit,
 };
 
 use crate::actions::{Copy, CopyOrInterrupt, Paste};
@@ -110,6 +111,8 @@ pub struct TerminalView {
     pty: Option<Pty>,
     focus: FocusHandle,
     frame: Frame,
+    /// The images on screen as gpui textures, by image id with their generation (#78).
+    pictures: std::collections::HashMap<u32, (u64, Arc<RenderImage>)>,
     /// The radii of the window corners the terminal sits in (rounded on Linux): its background
     /// and its overlays round them. Set by the root view, which lays the panes out.
     corners: Corners<Pixels>,
@@ -267,6 +270,7 @@ impl TerminalView {
             focus: cx.focus_handle(),
             frame: Frame::default(),
             corners: Corners::default(),
+            pictures: std::collections::HashMap::new(),
             font_family: tab_font.0.into(),
             font_size: tab_font.1,
             metrics: None,
@@ -1239,13 +1243,21 @@ impl TerminalView {
     }
 
     /// Fits the grid to `bounds`, telling the shell when its size changes.
-    fn fit(&mut self, bounds: Bounds<Pixels>, metrics: CellMetrics, cx: &mut Context<Self>) {
+    /// `scale` is the window's: programs get the size of a cell in device pixels, as kitty and
+    /// Ghostty report it, so the images they size by it are sharp (#78).
+    fn fit(
+        &mut self,
+        bounds: Bounds<Pixels>,
+        metrics: CellMetrics,
+        scale: f32,
+        cx: &mut Context<Self>,
+    ) {
         let (cols, rows) = grid_cells(bounds.size, metrics);
         let size = GridSize {
             cols: cols.clamp(1.0, f32::from(u16::MAX)) as u16,
             rows: rows.clamp(1.0, f32::from(u16::MAX)) as u16,
-            cell_width_px: f32::from(metrics.width).round() as u32,
-            cell_height_px: f32::from(metrics.height).round() as u32,
+            cell_width_px: (f32::from(metrics.width) * scale).round() as u32,
+            cell_height_px: (f32::from(metrics.height) * scale).round() as u32,
         };
         let offset = grid_offset(bounds.size, metrics);
         self.grid_origin = bounds.origin + offset;
@@ -1272,7 +1284,11 @@ impl TerminalView {
             return;
         }
         if let Some(pty) = self.pty.as_ref()
-            && let Err(error) = pty.resize(size.cols, size.rows)
+            && let Err(error) = pty.resize(
+                size.cols,
+                size.rows,
+                (size.cell_width_px, size.cell_height_px),
+            )
         {
             log::debug!("{error}");
         }
@@ -1289,6 +1305,30 @@ impl Focusable for TerminalView {
 }
 
 impl TerminalView {
+    /// The images of the frame with their textures, made once per image and generation.
+    fn textures(&mut self) -> Vec<(tterm_term::Placement, Arc<RenderImage>)> {
+        let mut images = Vec::with_capacity(self.frame.images.len());
+        for placement in &self.frame.images {
+            let picture = &placement.picture;
+            let texture = match self.pictures.get(&picture.id) {
+                Some((generation, texture)) if *generation == picture.generation => texture.clone(),
+                _ => {
+                    let Some(texture) = render_image(picture) else {
+                        continue;
+                    };
+                    self.pictures
+                        .insert(picture.id, (picture.generation, texture.clone()));
+                    texture
+                }
+            };
+            images.push((placement.clone(), texture));
+        }
+        let shown = &self.frame.images;
+        self.pictures
+            .retain(|id, _| shown.iter().any(|placement| placement.picture.id == *id));
+        images
+    }
+
     /// Fits the grid without the resize overlay the next time, see `quiet_fit`.
     pub(crate) fn fit_quietly(&mut self) {
         self.quiet_fit = true;
@@ -1320,6 +1360,11 @@ impl Render for TerminalView {
             preedit: self.preedit.clone(),
             view: cx.entity(),
             focus: self.focus.clone(),
+            images: self.textures(),
+            cell_px: {
+                let size = self.emulator.size();
+                (size.cell_width_px, size.cell_height_px)
+            },
         };
         let view = cx.weak_entity();
         // The drop overlay shows only while files are being dragged (design D).
@@ -1491,8 +1536,9 @@ impl Render for TerminalView {
             )
             .child(
                 canvas(
-                    move |bounds, _, cx| {
-                        view.update(cx, |view, cx| view.fit(bounds, metrics, cx))
+                    move |bounds, window, cx| {
+                        let scale = window.scale_factor();
+                        view.update(cx, |view, cx| view.fit(bounds, metrics, scale, cx))
                             .ok();
                     },
                     move |bounds, (), window, cx| paint_grid(&paint, bounds, window, cx),
@@ -1560,6 +1606,86 @@ struct PaintData {
     /// The view, to register it as the input handler of the window.
     view: Entity<TerminalView>,
     focus: FocusHandle,
+    /// The images placed by programs, with their textures (#78).
+    images: Vec<(tterm_term::Placement, Arc<RenderImage>)>,
+    /// The size of a cell in the pixels the terminal reports to programs, which place images
+    /// in them: device pixels.
+    cell_px: (u32, u32),
+}
+
+/// The texture gpui paints for `picture`: its pixels as BGRA.
+fn render_image(picture: &tterm_term::Picture) -> Option<Arc<RenderImage>> {
+    let mut bgra = picture.rgba.clone();
+    for pixel in bgra.as_chunks_mut::<4>().0 {
+        pixel.swap(0, 2);
+    }
+    let buffer = image::RgbaImage::from_raw(picture.width, picture.height, bgra)?;
+    Some(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
+}
+
+/// Paints the images of `layer`, placed against the grid at `origin`. Their place and size
+/// are in the cell pixels the programs see, turned into the window's.
+fn paint_images(data: &PaintData, origin: Point<Pixels>, layer: ImageLayer, window: &mut Window) {
+    let metrics = data.metrics;
+    let (cell_w, cell_h) = data.cell_px;
+    if cell_w == 0 || cell_h == 0 {
+        return;
+    }
+    let x_ratio = f32::from(metrics.width) / cell_w as f32;
+    let y_ratio = f32::from(metrics.height) / cell_h as f32;
+    let grid = Bounds::new(
+        origin,
+        size(
+            metrics.width * f32::from(data.frame.cols),
+            metrics.height * f32::from(data.frame.rows),
+        ),
+    );
+    for (placement, texture) in data.images.iter().filter(|(p, _)| p.layer == layer) {
+        let [sx, sy, sw, sh] = placement.source;
+        let (width, height) = (
+            placement.picture.width as f32,
+            placement.picture.height as f32,
+        );
+        if sw == 0 || sh == 0 || width == 0.0 || height == 0.0 {
+            continue;
+        }
+        // Where the placement is drawn, then where the whole picture would be for the source
+        // rectangle to land there: gpui crops a picture to what falls in `bounds`.
+        let at = point(
+            origin.x
+                + metrics.width * placement.col as f32
+                + px(placement.x_offset as f32 * x_ratio),
+            origin.y
+                + metrics.height * placement.row as f32
+                + px(placement.y_offset as f32 * y_ratio),
+        );
+        let shown = size(
+            px(placement.width as f32 * x_ratio),
+            px(placement.height as f32 * y_ratio),
+        );
+        let (scale_x, scale_y) = (
+            f32::from(shown.width) / sw as f32,
+            f32::from(shown.height) / sh as f32,
+        );
+        let picture = Bounds::new(
+            point(
+                at.x - px(sx as f32 * scale_x),
+                at.y - px(sy as f32 * scale_y),
+            ),
+            size(px(width * scale_x), px(height * scale_y)),
+        );
+        let bounds = Bounds::new(at, shown).intersect(&grid);
+        if let Err(error) = window.paint_image(
+            bounds,
+            picture,
+            Corners::default(),
+            texture.clone(),
+            0,
+            false,
+        ) {
+            log::debug!("image not painted: {error}");
+        }
+    }
 }
 
 fn paint_grid(data: &PaintData, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
@@ -1578,6 +1704,7 @@ fn paint_grid(data: &PaintData, bounds: Bounds<Pixels>, window: &mut Window, cx:
         )
     };
     let regular = crate::theme::fonts::terminal_font(data.family.clone());
+    paint_images(data, origin, ImageLayer::BelowBackground, window);
     for (row, line) in frame.lines.iter().enumerate() {
         for span in &line.backgrounds {
             window.paint_quad(fill(
@@ -1588,6 +1715,9 @@ fn paint_grid(data: &PaintData, bounds: Bounds<Pixels>, window: &mut Window, cx:
                 rgb(span.color).opacity(data.cell_opacity),
             ));
         }
+    }
+    paint_images(data, origin, ImageLayer::BelowText, window);
+    for (row, line) in frame.lines.iter().enumerate() {
         for run in &line.runs {
             let mut run_font = regular.clone();
             if run.bold {
@@ -1615,6 +1745,7 @@ fn paint_grid(data: &PaintData, bounds: Bounds<Pixels>, window: &mut Window, cx:
             );
         }
     }
+    paint_images(data, origin, ImageLayer::AboveText, window);
     if let Some(link) = data.link.as_ref() {
         for row in link.start.1..=link.end.1 {
             // A row the link goes on from ends at its last cell with text.

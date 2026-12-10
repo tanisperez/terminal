@@ -2067,6 +2067,7 @@ dependencies = [
  "dirs 6.0.0",
  "ghostty-vt-sys",
  "int-enum",
+ "png",
 ]
 
 [[package]]
@@ -7494,6 +7495,7 @@ dependencies = [
  "chrono",
  "embed-resource",
  "gpui-kit",
+ "image",
  "log",
  "pretty_assertions",
  "rust-embed",

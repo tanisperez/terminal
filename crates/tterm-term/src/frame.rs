@@ -167,6 +167,8 @@ pub struct Frame {
     pub cursor: Option<Cursor>,
     /// The scroll position.
     pub scroll: ScrollState,
+    /// The images programs placed with the Kitty graphics protocol, visible in the viewport.
+    pub images: Vec<crate::images::Placement>,
     /// Grows by one every time the frame changes, a cheap key for caches.
     pub generation: u64,
 }
