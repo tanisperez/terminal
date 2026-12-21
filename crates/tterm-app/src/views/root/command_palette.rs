@@ -12,7 +12,7 @@ use telaio_ui::components::{
 };
 
 use crate::actions::OpenCommandPalette;
-use crate::state::command_palette::{ActionId, group_order};
+use crate::state::command_palette::{ActionId, group_order, tab_text};
 use crate::state::shortcuts;
 
 use super::*;
@@ -81,13 +81,9 @@ impl AppView {
             .enumerate()
             .filter(|(index, _)| *index != active)
             .map(|(_, tab)| {
-                let info = tab.focused.read(cx).hover_info();
-                let label = match info.folder {
-                    Some(folder) if !info.title.contains(&folder) => {
-                        format!("{}  {folder}", info.title)
-                    }
-                    _ => info.title,
-                };
+                let terminal = tab.focused.read(cx);
+                let info = terminal.hover_info();
+                let label = tab_text(terminal.label(), &info.title, info.folder.as_deref());
                 Row {
                     target: Target::Tab(tab.focused.downgrade()),
                     label,

@@ -168,14 +168,18 @@ pub fn tab_label(title: &str, shell: &str, folder: Option<&str>) -> String {
     let title = title.trim();
     // Windows names a console after the program's path (`C:\...\powershell.exe`): the
     // profile's name says it better.
-    let program_path = title.to_ascii_lowercase().ends_with(".exe");
-    if !title.is_empty() && !program_path {
+    if !title.is_empty() && !is_program_path(title) {
         return title.to_string();
     }
     match folder.filter(|folder| !folder.is_empty()) {
         Some(folder) => format!("{shell} · {folder}"),
         None => shell.to_string(),
     }
+}
+
+/// Whether `title` is only the path Windows gives a console before its program sets a title.
+pub fn is_program_path(title: &str) -> bool {
+    title.trim().to_ascii_lowercase().ends_with(".exe")
 }
 
 /// The last component of a folder path, `~` for the home folder.

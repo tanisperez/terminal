@@ -78,6 +78,19 @@ impl ActionId {
     }
 }
 
+/// The text of a tab: the name it shows in the bar, then the title its program set (a profile's
+/// name hides it) and its folder, unless they are already there.
+pub fn tab_text(name: String, title: &str, folder: Option<&str>) -> String {
+    let mut text = name;
+    for part in [Some(title), folder].into_iter().flatten() {
+        if !part.is_empty() && !text.contains(part) {
+            text.push_str("  ");
+            text.push_str(part);
+        }
+    }
+    text
+}
+
 /// The order of the groups, given the best score of each (`None` without a match): the group with
 /// the best match first, so Enter runs it. Ties, and an empty query, keep their order.
 pub fn group_order(best: [Option<i32>; 3]) -> [usize; 3] {
@@ -113,6 +126,20 @@ mod tests {
             assert!(!label.is_empty() && !label.contains("action."), "{label}");
             assert!(!label.starts_with("palette."), "{label}");
         }
+    }
+
+    #[test]
+    fn a_tab_says_its_name_its_title_and_its_folder_once() {
+        let text = |name: &str, title, folder| tab_text(name.to_string(), title, folder);
+        assert_eq!(
+            text("claude", "Fix it", Some("~/dev")),
+            "claude  Fix it  ~/dev"
+        );
+        assert_eq!(
+            text("me@pc:~/dev", "me@pc:~/dev", Some("~/dev")),
+            "me@pc:~/dev"
+        );
+        assert_eq!(text("Ubuntu", "Ubuntu", None), "Ubuntu");
     }
 
     #[test]

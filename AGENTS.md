@@ -249,8 +249,10 @@ The shared rules (section 8) apply in full. On top of that, for tterm:
   `XDG_STATE_HOME`, killing only our own PID. A dead key is `keys -k dead_acute -k a`.
 - Windows: cross-build with cargo-xwin and `GHOSTTY_VT_PREBUILT_MSVC=1` (the prebuilt
   libghostty-vt links with lld-link), and test in the Windows 11 VM (see the user's memory).
-  Cross-build in debug: a release build needs Windows' shader compiler (`fxc`, gpui's
-  build script). Windows debug builds embed the icons (rust-embed's `debug-embed`, in
+  Cross-build in debug, with `GPUI_SHADERS_DIR=~/.local/share/vm-control/shaders`: gpui's
+  build script needs Windows' `fxc` and, without that folder, leaves the shaders empty and the app
+  aborts at startup ("Creating DirectX renderer"). After a gpui upgrade, run `compile.ps1` of
+  that folder in the VM next to the new `shaders.hlsl` and copy the `.cso` files back. Windows debug builds embed the icons (rust-embed's `debug-embed`, in
   `tterm-app`'s Cargo.toml); without it they are read from the build machine's disk and every
   icon is empty in the VM.
 - Debug hooks, read once at startup: `TTERM_LOG=<level>`, `TTERM_OPEN=<state>` (`settings`,

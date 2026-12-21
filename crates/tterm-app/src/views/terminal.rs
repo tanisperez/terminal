@@ -408,7 +408,7 @@ impl TerminalView {
         let title = title.trim();
         let home = std::env::home_dir();
         TabHover {
-            title: if title.is_empty() {
+            title: if title.is_empty() || crate::state::tabs::is_program_path(title) {
                 self.label()
             } else {
                 title.to_string()
