@@ -86,6 +86,9 @@ Expo/React Native conventions here.
   menus and the dialogs; the terminal keeps its own themes per mode in Colors. The bar is the
   theme's `surface`, darker in light mode so the active tab stands out (`theme/palette.rs`). A
   profile's indigo stays indigo with every theme.
+- Command palette (#87, design O1, decided on 2026-12-21): Ctrl+Shift+P (Cmd+Shift+P), since
+  Ctrl+K belongs to the shell. telaio's `CommandPalette` over the other tabs, the profiles and
+  the actions of `state/command_palette.rs`: a new action gets a row there.
 - Settings follow the order and words of ted and Postino (#85, F7, F8): Appearance, Terminal,
   Colors, Profiles, About. There is no General page.
 - Settings apply at once and are saved, as every app on telaio (shared rules, section 10), not

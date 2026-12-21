@@ -2,6 +2,7 @@
 
 pub mod box_drawing;
 pub mod colors;
+pub mod command_palette;
 pub mod config;
 pub mod drop;
 pub mod images;

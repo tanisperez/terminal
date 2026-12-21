@@ -1,0 +1,20 @@
+# The command palette (state/command_palette.rs, design O1), opened with Ctrl+Shift+P.
+_version: 2
+"palette.hint":
+  en: "Search tabs, profiles and actions"
+  es: "Buscar pestañas, perfiles y acciones"
+"palette.tabs":
+  en: "Tabs"
+  es: "Pestañas"
+"palette.profiles":
+  en: "New tab with a profile"
+  es: "Nueva pestaña con un perfil"
+"palette.actions":
+  en: "Actions"
+  es: "Acciones"
+"palette.move_tab":
+  en: "Move the tab to a new window"
+  es: "Mover la pestaña a una ventana nueva"
+"palette.whats_new":
+  en: "What's new in this version"
+  es: "Novedades de esta versión"

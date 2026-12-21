@@ -39,6 +39,7 @@ use super::terminal::{TabHover, TerminalEvent, TerminalView};
 use super::usage::{UsageEvent, UsageView};
 use crate::state::panes::{self, Axis, Direction, PaneSplit, PaneTree};
 
+mod command_palette;
 mod join;
 
 /// The root view of the window.
@@ -1841,6 +1842,7 @@ impl Render for AppView {
             .on_action(cx.listener(Self::open_shortcuts))
             .on_action(cx.listener(Self::open_usage))
             .on_action(cx.listener(Self::open_picker))
+            .on_action(cx.listener(Self::open_command_palette))
             .child(self.render_bar(&palette, radii, cx))
             .child(
                 div()

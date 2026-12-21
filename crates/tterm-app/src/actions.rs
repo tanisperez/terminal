@@ -41,6 +41,9 @@ actions!(
         OpenSettings,
         /// Opens the keyboard profile picker (`Ctrl+Shift+Space`, `Cmd+Shift+Space`).
         OpenProfilePicker,
+        /// Opens the command palette (`Ctrl+Shift+P`, `Cmd+Shift+P`, #87): Ctrl+K, the one of ted
+        /// and Postino, belongs to the shell.
+        OpenCommandPalette,
         /// Opens the agent usage screen.
         OpenUsage,
         /// Closes the agent usage screen (`Esc`).
@@ -131,6 +134,7 @@ pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("cmd-t", NewTab, context),
         KeyBinding::new("cmd-shift-space", OpenProfilePicker, context),
+        KeyBinding::new("cmd-shift-p", OpenCommandPalette, context),
         KeyBinding::new("cmd-w", CloseTab, context),
         KeyBinding::new("cmd-n", NewWindow, context),
         KeyBinding::new("ctrl-tab", NextTab, context),
@@ -150,6 +154,7 @@ pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("ctrl-shift-t", NewTab, context),
         KeyBinding::new("ctrl-shift-space", OpenProfilePicker, context),
+        KeyBinding::new("ctrl-shift-p", OpenCommandPalette, context),
         KeyBinding::new("ctrl-shift-w", CloseTab, context),
         KeyBinding::new("ctrl-shift-n", NewWindow, context),
         KeyBinding::new("ctrl-tab", NextTab, context),

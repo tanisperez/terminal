@@ -38,6 +38,21 @@ const PROFILE: &[&str] = &["Cmd", "Option", "1\u{2026}9"];
 #[cfg(not(target_os = "macos"))]
 const PROFILE: &[&str] = &["Ctrl", "Shift", "1\u{2026}9"];
 
+/// The keys of the command palette (#87).
+#[cfg(target_os = "macos")]
+const PALETTE: &[&str] = &["Cmd", "Shift", "P"];
+#[cfg(not(target_os = "macos"))]
+const PALETTE: &[&str] = &["Ctrl", "Shift", "P"];
+
+/// The keys that split a pane, for the command palette: these are not key bindings.
+pub fn split_keys(key: &str) -> String {
+    if cfg!(target_os = "macos") {
+        format!("\u{2325}\u{21e7}{key}")
+    } else {
+        format!("Alt+Shift+{key}")
+    }
+}
+
 /// `APP` followed by `key`.
 fn app(key: &str) -> Vec<&str> {
     let mut keys = APP.to_vec();
@@ -107,6 +122,7 @@ pub fn groups() -> Vec<ShortcutGroup> {
         ShortcutGroup {
             title: t!("shortcuts.group.window").to_string(),
             shortcuts: vec![
+                row("shortcuts.action.palette", PALETTE),
                 Shortcut::open_sheet(),
                 row("shortcuts.action.usage", &app("A")),
                 row("shortcuts.action.settings", &[ZOOM, ","]),
