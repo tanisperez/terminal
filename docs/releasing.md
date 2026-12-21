@@ -56,6 +56,28 @@ The work of a version is tracked by its GitHub milestone (`gh issue list --miles
    the `Website` workflow.
 7. Bump `version` to the next `X.Y.Z-dev` and commit.
 
+### When GitHub gives no runner for a platform
+
+It happened to ted several times with macOS, so the macOS job is pinned to `macos-15` and a
+platform that fails does not cancel the others.
+
+1. Cancel the stuck run, then publish what builds:
+
+   ```
+   gh workflow run release.yml --ref main -f tag=v1.1.0 -f allow_missing=true
+   ```
+
+   The platforms that fail are left out of the release, of `latest.json` and of `SHA256SUMS`.
+2. Later, build the missing platform alone:
+
+   ```
+   gh workflow run release.yml --ref main -f tag=v1.1.0 -f platforms=macos-arm64
+   ```
+
+   Its packages are added to the release, and `latest.json` and `SHA256SUMS` keep the entries the
+   release already had. A release already published keeps its state: an older tag never becomes
+   the latest release.
+
 ## Packages
 
 Targets: Linux x86_64 (built on Ubuntu 22.04, glibc 2.35), Windows x86_64, macOS arm64. The
