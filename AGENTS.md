@@ -270,6 +270,20 @@ The shared rules (section 8) apply in full. On top of that, for tterm:
   relying on memory of its API; the same for `ghostty-vt`.
 - Writing style: never use the em dash in code, comments or docs. Use a comma or a period.
 
+## Dependency review
+
+Before each release, `cargo audit` (installed with `cargo install cargo-audit --locked`) must show
+no vulnerability. "Unmaintained" warnings come from gpui's dependencies and are only noted. Look
+first at what reads data tterm does not write:
+
+- `ghostty-vt` (everything a program prints, and PNG images) and `portable-pty`.
+- `ureq`, `tar`, `zip`, `sha2` and `serde_json`, through `telaio-update` (the manifest and the
+  packages) and the agent logs. `ureq` stays at 3.5 (decided on 2026-12-21): 3.6 pulls in
+  `aws-lc-rs`, a C library that needs CMake.
+- The versions pinned by hand: gpui-kit, telaio and `ghostty-vt`.
+
+Update with `cargo update -p <crate>`, never the whole lock file at once.
+
 ## Commands
 
 See `make help`. Main targets: `run`, `build`, `release`, `check`, `lint`, `format`, `test`.
