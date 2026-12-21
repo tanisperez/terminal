@@ -58,40 +58,46 @@ pub fn terminal_bg_opaque(cx: &App) -> Hsla {
     rgb(scheme(cx).background)
 }
 
-/// The terminal's colors, for the mode of the palette.
+/// The tab bar's colors, from the interface theme (#86, design A10).
 pub trait TerminalColors {
-    /// The tab bar behind the inactive tabs.
+    /// The tab bar behind the inactive tabs. In light mode it is darker than the theme's
+    /// `surface`, so the active tab stands out over a white terminal.
     fn tab_bar_bg(&self) -> Hsla;
     /// The line under the tab bar and around the active tab.
     fn tab_bar_border(&self) -> Hsla;
-    /// The line between two inactive tabs.
-    fn tab_divider(&self) -> Hsla;
 }
 
 impl TerminalColors for Palette {
     fn tab_bar_bg(&self) -> Hsla {
         if self.dark {
-            rgb(Rgb::hex(0x1b1c22))
+            self.surface
         } else {
-            rgb(Rgb::hex(0xf3f4f6))
+            self.surface.blend(self.border.opacity(0.5))
         }
     }
 
     fn tab_bar_border(&self) -> Hsla {
         if self.dark {
-            rgb(Rgb::hex(0x2a2c34))
+            self.border
         } else {
-            rgb(Rgb::hex(0xe3e5ea))
+            self.border_strong
         }
     }
+}
 
-    fn tab_divider(&self) -> Hsla {
-        if self.dark {
-            rgb(Rgb::hex(0x1c1d23))
-        } else {
-            rgb(Rgb::hex(0xeaecf0))
-        }
-    }
+/// The indigo of the profiles that have that color (text, fill and swatch), the same with every
+/// interface theme.
+pub fn profile_indigo(palette: &Palette) -> (Hsla, Hsla, Hsla) {
+    let (text, fill, swatch) = if palette.dark {
+        (0xa3a9ff, 0x272b4d, 0x5b63e6)
+    } else {
+        (0x3f47c4, 0xe8e9fd, 0x4f57d8)
+    };
+    (
+        rgb(Rgb::hex(text)),
+        rgb(Rgb::hex(fill)),
+        rgb(Rgb::hex(swatch)),
+    )
 }
 
 /// A terminal color as a gpui color.
@@ -108,6 +114,16 @@ pub fn rgb(color: Rgb) -> Hsla {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_light_bar_is_darker_than_the_surface_in_every_theme() {
+        for theme in telaio_ui::ColorTheme::ALL {
+            let light = Palette::new(&theme.tokens(false), false);
+            assert!(light.tab_bar_bg().l < light.surface.l, "{}", theme.name());
+            let dark = Palette::new(&theme.tokens(true), true);
+            assert_eq!(dark.tab_bar_bg(), dark.surface);
+        }
+    }
 
     #[test]
     fn the_light_scheme_has_a_white_ground() {

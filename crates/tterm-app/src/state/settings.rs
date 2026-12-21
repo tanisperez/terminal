@@ -10,6 +10,7 @@ use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
+use telaio_ui::ColorTheme;
 use tterm_term::ColorScheme;
 
 use super::colors::Mode;
@@ -45,6 +46,17 @@ pub fn round_opacity(value: f32) -> f32 {
 /// The default terminal font, bundled with the app (design T).
 pub const DEFAULT_FONT: &str = "CaskaydiaCove Nerd Font Mono";
 
+/// The default interface theme: telaio's indigo, the look tterm always had.
+pub const DEFAULT_INTERFACE_THEME: ColorTheme = ColorTheme::Indigo;
+
+/// [`ColorTheme`] belongs to telaio-ui, which does not serialize it.
+fn serialize_interface_theme<S: serde::Serializer>(
+    theme: &ColorTheme,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(theme.key())
+}
+
 /// Which theme mode the app follows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -69,8 +81,8 @@ impl From<ThemeChoice> for telaio_ui::ThemeChoice {
 }
 
 impl ThemeChoice {
-    /// Every choice, in the order of the segmented control (Dark, Light, System).
-    pub const ALL: [ThemeChoice; 3] = [ThemeChoice::Dark, ThemeChoice::Light, ThemeChoice::System];
+    /// Every choice, in the order of the cards of Settings, as ted and Postino.
+    pub const ALL: [ThemeChoice; 3] = [ThemeChoice::System, ThemeChoice::Light, ThemeChoice::Dark];
 
     fn parse(text: &str) -> Option<Self> {
         match text.trim().to_ascii_lowercase().as_str() {
@@ -205,6 +217,12 @@ pub struct Settings {
     pub language: LanguageChoice,
     /// The theme mode.
     pub theme: ThemeChoice,
+    /// The interface's color theme (#86): the bar, the menus and the dialogs, in both modes. The
+    /// terminal has its own, `color_theme` and `color_theme_light`.
+    #[serde(serialize_with = "serialize_interface_theme")]
+    pub interface_theme: ColorTheme,
+    /// Linux: whether tterm rounds the corners of its window (#84). The other systems draw them.
+    pub rounded_corners: bool,
     /// The terminal font family.
     pub font: String,
     /// The terminal font size, in points, clamped to [`FONT_SIZE_RANGE`].
@@ -322,6 +340,8 @@ impl Default for Settings {
         Settings {
             language: LanguageChoice::default(),
             theme: ThemeChoice::default(),
+            interface_theme: DEFAULT_INTERFACE_THEME,
+            rounded_corners: true,
             font: DEFAULT_FONT.to_string(),
             font_size: DEFAULT_FONT_SIZE,
             background_opacity: 1.0,
@@ -437,6 +457,12 @@ fn parse_settings(content: &str) -> Settings {
     }
     if let Some(value) = text("theme").and_then(ThemeChoice::parse) {
         settings.theme = value;
+    }
+    if let Some(value) = text("interface_theme").and_then(ColorTheme::parse) {
+        settings.interface_theme = value;
+    }
+    if let Some(value) = table.get("rounded_corners").and_then(toml::Value::as_bool) {
+        settings.rounded_corners = value;
     }
     if let Some(value) = text("font").filter(|name| !name.trim().is_empty()) {
         settings.font = value.trim().to_string();
@@ -609,6 +635,20 @@ mod tests {
     }
 
     #[test]
+    fn the_interface_theme_and_the_corners_read_with_defaults() {
+        let settings = parse_settings("");
+        assert_eq!(settings.interface_theme, ColorTheme::Indigo);
+        assert!(settings.rounded_corners);
+        let settings = parse_settings("interface_theme = \"blue_moon\"\nrounded_corners = false");
+        assert_eq!(settings.interface_theme, ColorTheme::BlueMoon);
+        assert!(!settings.rounded_corners);
+        assert_eq!(
+            parse_settings("interface_theme = \"neon\"").interface_theme,
+            ColorTheme::Indigo
+        );
+    }
+
+    #[test]
     fn the_font_size_is_clamped() {
         assert_eq!(parse_settings("font_size = 100").font_size, 32.0);
         assert_eq!(parse_settings("font_size = 2.5").font_size, 8.0);
@@ -705,6 +745,8 @@ mod tests {
         let settings = Settings {
             language: LanguageChoice::Es,
             theme: ThemeChoice::System,
+            interface_theme: ColorTheme::Graphite,
+            rounded_corners: false,
             font: "JetBrains Mono".to_string(),
             font_size: 15.0,
             background_opacity: 0.85,

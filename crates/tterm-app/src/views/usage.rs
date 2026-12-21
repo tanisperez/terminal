@@ -479,7 +479,7 @@ impl UsageView {
             .p(px(18.0))
             .gap(px(16.0))
             .border_r_1()
-            .border_color(palette.tab_bar_border())
+            .border_color(palette.border)
             .child(block_card(self.block, palette));
         let mut open = v_flex().gap(px(8.0)).child(section_title(
             t!("usage.open_context"),
@@ -740,7 +740,7 @@ fn section_title(title: impl Into<SharedString>, detail: String, palette: &Palet
         .gap(px(12.0))
         .pb(px(6.0))
         .border_b_1()
-        .border_color(palette.tab_divider())
+        .border_color(palette.border.opacity(0.5))
         .child(
             div()
                 .text_size(px(11.0))
@@ -764,7 +764,7 @@ fn legend_title(title: impl Into<SharedString>, legend: Div, palette: &Palette) 
         .gap(px(12.0))
         .pb(px(6.0))
         .border_b_1()
-        .border_color(palette.tab_divider())
+        .border_color(palette.border.opacity(0.5))
         .child(
             div()
                 .text_size(px(11.0))
@@ -817,8 +817,8 @@ fn kpi(label: impl Into<SharedString>, value: String, note: String, palette: &Pa
         .py(px(10.0))
         .rounded(px(RADIUS_LG))
         .border_1()
-        .border_color(palette.tab_bar_border())
-        .bg(palette.tab_bar_bg())
+        .border_color(palette.border)
+        .bg(palette.surface)
         .child(
             div()
                 .text_size(px(11.0))
@@ -870,8 +870,8 @@ fn block_card(block: Option<BlockNow>, palette: &Palette) -> impl IntoElement {
         .p(px(14.0))
         .rounded(px(RADIUS_LG))
         .border_1()
-        .border_color(palette.tab_bar_border())
-        .bg(palette.tab_bar_bg());
+        .border_color(palette.border)
+        .bg(palette.surface);
     let Some(block) = block else {
         return card
             .child(section_title(t!("usage.block"), String::new(), palette))
@@ -968,8 +968,8 @@ fn open_session(index: usize, row: &SessionRow, palette: &Palette) -> impl IntoE
         .py(px(10.0))
         .rounded(px(8.0))
         .border_1()
-        .border_color(palette.tab_bar_border())
-        .bg(palette.tab_bar_bg())
+        .border_color(palette.border)
+        .bg(palette.surface)
         .child(
             h_flex()
                 .justify_between()

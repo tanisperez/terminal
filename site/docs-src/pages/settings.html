@@ -10,18 +10,18 @@ description: Every setting of Tanis Terminal, in the Settings window and in sett
     <li><strong>macOS:</strong> <code>~/Library/Application Support/tterm/settings.toml</code></li>
     <li><strong>Windows:</strong> <code>%APPDATA%\tterm\settings.toml</code></li>
 </ul>
-<p>Settings, General shows the path of yours. A value that is missing or not valid takes its default.</p>
+<p>Settings shows the path of yours. A value that is missing or not valid takes its default.</p>
 
 <h2>General</h2>
 <table>
     <thead><tr><th>Key</th><th>Values</th><th>Default</th></tr></thead>
     <tbody>
         <tr><td><code>language</code></td><td><code>auto</code> (the system's), <code>en</code> or <code>es</code></td><td><code>auto</code></td></tr>
-        <tr><td><code>start_folder</code></td><td>The folder of a window's first tab, such as <code>~/dev</code>. Chosen with <strong>Choose…</strong> in Settings, General</td><td>The home folder</td></tr>
+        <tr><td><code>start_folder</code></td><td>The folder of a window's first tab, such as <code>~/dev</code>. Chosen with <strong>Choose…</strong> in Settings, Terminal</td><td>The home folder</td></tr>
         <tr><td><code>new_tabs_in</code></td><td><code>active_tab</code> (the active tab's folder) or <code>start_folder</code>. A profile's own folder wins over both</td><td><code>active_tab</code></td></tr>
         <tr><td><code>paste_images</code></td><td><code>true</code> or <code>false</code>. Pasted screenshots become PNG files and their path is typed</td><td><code>true</code></td></tr>
         <tr><td><code>pasted_images_days</code></td><td>Days a pasted image is kept, 1 to 365</td><td><code>14</code></td></tr>
-        <tr><td><code>check_updates</code></td><td><code>true</code> or <code>false</code>. Look for a new version once after startup</td><td><code>true</code></td></tr>
+        <tr><td><code>check_updates</code></td><td><code>true</code> or <code>false</code>. Look for a new version after startup and once a day</td><td><code>true</code></td></tr>
         <tr><td><code>log_level</code></td><td><code>off</code>, <code>error</code>, <code>warn</code>, <code>info</code>, <code>debug</code> or <code>trace</code></td><td><code>info</code></td></tr>
     </tbody>
 </table>
@@ -31,6 +31,8 @@ description: Every setting of Tanis Terminal, in the Settings window and in sett
     <thead><tr><th>Key</th><th>Values</th><th>Default</th></tr></thead>
     <tbody>
         <tr><td><code>theme</code></td><td><code>dark</code>, <code>light</code> or <code>system</code></td><td><code>dark</code></td></tr>
+        <tr><td><code>interface_theme</code></td><td><code>blue_moon</code>, <code>indigo</code> or <code>graphite</code>. The colors of the window: the tab bar, the menus and the dialogs. The terminal's own are in <code>color_theme</code></td><td><code>indigo</code></td></tr>
+        <tr><td><code>rounded_corners</code></td><td><code>true</code> or <code>false</code>. Linux only: whether the window has rounded corners</td><td><code>true</code></td></tr>
         <tr><td><code>font</code></td><td>A monospace font name</td><td><code>CaskaydiaCove Nerd Font Mono</code></td></tr>
         <tr><td><code>font_size</code></td><td>Points, 8 to 32</td><td><code>12</code></td></tr>
         <tr><td><code>cursor</code></td><td><code>block</code>, <code>bar</code> or <code>underline</code></td><td><code>block</code></td></tr>

@@ -1,6 +1,7 @@
-//! The Settings dialog (design F), built from telaio's settings pieces: General (theme, font,
-//! cursor, pasting images) and About. Every change applies and saves at once, as in every app
-//! on telaio. Profiles and Shortcuts join with their features.
+//! The Settings dialog, built from telaio's settings pieces, in the order and words of ted and
+//! Postino (#85, designs F7 and F8): Appearance (language, interface theme, mode, window),
+//! Terminal (font, cursor, tabs, input), Colors, Profiles and About. Every change applies and
+//! saves at once, as in every app on telaio.
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -10,12 +11,13 @@ use gpui_kit::component::*;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use rust_i18n::t;
+use telaio_ui::ColorTheme;
 use telaio_ui::components::{
     InlineMessage, InlineMessageKind, LabeledRow, NumberStepper, OpenOnClickExt as _,
     SearchableSelect, SecondaryButton, SectionHeading, SegmentedControl, SegmentedItem,
     SelectHandle, SelectOption, SettingsCategory, SettingsLayout, Slider, SliderEvent, SliderState,
-    menu_choice_item, on_pick, select_label_row, select_state, select_trigger, settings_dialog,
-    switch_halo,
+    ThemeCard, ThemePicker, menu_choice_item, on_pick, select_label_row, select_state,
+    select_trigger, settings_dialog, switch_halo,
 };
 
 use crate::state::locale::{LANGUAGES, LanguageChoice};
@@ -29,7 +31,7 @@ use crate::theme::{Palette, PaletteExt as _};
 use super::root::AppView;
 
 /// Width of the font select.
-const FONT_SELECT_WIDTH: f32 = 188.0;
+const FONT_SELECT_WIDTH: f32 = 232.0;
 
 /// Width of the opacity slider (F4).
 const SLIDER_WIDTH: f32 = 160.0;
@@ -43,11 +45,11 @@ const ABOUT_LOGO_SIZE: f32 = 44.0;
 /// The categories, in the order of the navigation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Category {
-    /// Language, tabs, default profile, pasting.
+    /// Language, interface theme, mode, window (#85, design F7).
     #[default]
-    General,
-    /// Theme, font, cursor, translucent background (#73).
     Appearance,
+    /// Font, cursor, tabs, pasting (#85, design F8).
+    Terminal,
     /// The terminal's colors (#30).
     Colors,
     /// Detected and own profiles.
@@ -58,19 +60,19 @@ pub enum Category {
 
 impl Category {
     const ALL: [Category; 5] = [
-        Category::General,
         Category::Appearance,
+        Category::Terminal,
         Category::Colors,
         Category::Profiles,
         Category::About,
     ];
 
-    /// The page of a `TTERM_OPEN` value: `settings`, `settings-appearance`, `settings-colors`,
-    /// `settings-profiles`, `settings-about`.
+    /// The page of a `TTERM_OPEN` value: `settings`, `settings-appearance`, `settings-terminal`,
+    /// `settings-colors`, `settings-profiles`, `settings-about`.
     pub fn from_hook(value: &str) -> Option<Self> {
         match value.trim() {
-            "settings" => Some(Category::General),
-            "settings-appearance" => Some(Category::Appearance),
+            "settings" | "settings-appearance" => Some(Category::Appearance),
+            "settings-terminal" => Some(Category::Terminal),
             "settings-colors" => Some(Category::Colors),
             "settings-profiles" => Some(Category::Profiles),
             "settings-about" => Some(Category::About),
@@ -80,8 +82,8 @@ impl Category {
 
     fn label(self) -> String {
         match self {
-            Category::General => t!("settings.category.general"),
             Category::Appearance => t!("settings.appearance"),
+            Category::Terminal => t!("settings.category.terminal"),
             Category::Colors => t!("settings.category.colors"),
             Category::Profiles => t!("settings.category.profiles"),
             Category::About => t!("settings.category.about"),
@@ -114,10 +116,10 @@ fn render(weak: WeakEntity<AppView>, cx: &mut App) -> AnyElement {
     let mono_font = cx.theme().mono_font_family.clone();
     let categories = Category::ALL.map(|category| {
         let icon = match category {
-            Category::General => IconName::SlidersHorizontal,
             Category::Appearance => IconName::Sun,
+            Category::Terminal => IconName::SquareTerminal,
             Category::Colors => IconName::Palette,
-            Category::Profiles => IconName::SquareTerminal,
+            Category::Profiles => IconName::Layers,
             Category::About => IconName::Info,
         };
         SettingsCategory::new(icon, category.label())
@@ -127,15 +129,17 @@ fn render(weak: WeakEntity<AppView>, cx: &mut App) -> AnyElement {
         .position(|candidate| *candidate == category)
         .unwrap_or(0);
     let sections = match category {
-        Category::General => vec![
-            language_section(weak.clone(), settings.language),
-            tabs_section(weak.clone(), &settings, &palette, &mono_font),
-            profile_section(weak.clone(), view, &palette, cx),
-            input_section(weak.clone(), &settings, &palette),
-        ],
         Category::Appearance => vec![
-            appearance_section(weak.clone(), view, &settings, &palette),
-            translucent_section(weak.clone(), view, &settings, &palette),
+            language_section(weak.clone(), settings.language),
+            interface_theme_section(weak.clone(), settings.interface_theme),
+            mode_section(weak.clone(), settings.theme),
+            window_section(weak.clone(), view, &settings, &palette),
+        ],
+        Category::Terminal => vec![
+            font_section(weak.clone(), view, &settings),
+            cursor_section(weak.clone(), &settings, &palette),
+            tabs_section(weak.clone(), view, &settings, &palette, &mono_font, cx),
+            input_section(weak.clone(), &settings, &palette),
         ],
         Category::Colors => vec![super::settings_colors::colors_section(weak.clone(), cx)],
         Category::Profiles => vec![super::settings_profiles::profiles_section(weak.clone(), cx)],
@@ -193,28 +197,53 @@ fn update(
     });
 }
 
-fn appearance_section(
-    weak: WeakEntity<AppView>,
-    view: &AppView,
-    settings: &Settings,
-    palette: &Palette,
-) -> AnyElement {
-    let mut theme = SegmentedControl::new("settings-theme");
-    for choice in ThemeChoice::ALL {
-        let weak = weak.clone();
-        let label = match choice {
-            ThemeChoice::Dark => t!("settings.theme.dark"),
-            ThemeChoice::Light => t!("settings.theme.light"),
-            ThemeChoice::System => t!("settings.theme.system"),
+/// "Theme" (#86): telaio's theme picker, the colors of the interface. The terminal's are in Colors.
+fn interface_theme_section(weak: WeakEntity<AppView>, current: ColorTheme) -> AnyElement {
+    v_flex()
+        .gap(px(10.0))
+        .child(
+            SectionHeading::new(t!("settings.interface_theme.title"))
+                .description(t!("settings.interface_theme.description")),
+        )
+        .child(
+            ThemePicker::new("settings-interface-theme", current).on_select(
+                move |theme, window, cx| {
+                    update(&weak, window, cx, |settings| {
+                        settings.interface_theme = theme
+                    })
+                },
+            ),
+        )
+        .into_any_element()
+}
+
+/// "Mode": the three theme mode cards, as ted and Postino (#85).
+fn mode_section(weak: WeakEntity<AppView>, current: ThemeChoice) -> AnyElement {
+    let cards = ThemeChoice::ALL.map(|choice| {
+        let id = match choice {
+            ThemeChoice::System => "settings-theme-system",
+            ThemeChoice::Light => "settings-theme-light",
+            ThemeChoice::Dark => "settings-theme-dark",
         };
-        theme = theme.item(
-            SegmentedItem::new(label)
-                .selected(choice == settings.theme)
-                .on_click(move |window, cx| {
-                    update(&weak, window, cx, |settings| settings.theme = choice)
-                }),
-        );
-    }
+        let weak = weak.clone();
+        ThemeCard::new(id, choice.into())
+            .selected(choice == current)
+            .on_click(move |_, window, cx| {
+                update(&weak, window, cx, |settings| settings.theme = choice)
+            })
+    });
+    v_flex()
+        .gap(px(10.0))
+        .child(
+            SectionHeading::new(t!("settings.theme.title"))
+                .description(t!("settings.theme.description")),
+        )
+        .child(h_flex().gap(px(12.0)).children(cards))
+        .into_any_element()
+}
+
+/// "Font": the terminal font and its size.
+fn font_section(weak: WeakEntity<AppView>, view: &AppView, settings: &Settings) -> AnyElement {
     // The searchable list of the bundled and installed fonts (T2), created when the dialog opens.
     let font_select = match view.font_select.as_ref() {
         Some((select, _)) => SearchableSelect::new("settings-font", select)
@@ -223,13 +252,25 @@ fn appearance_section(
             .into_any_element(),
         None => div().into_any_element(),
     };
-    let size_weak = weak.clone();
     let font_size = NumberStepper::new("settings-font-size", settings.font_size)
         .step(FONT_SIZE_STEP)
         .range(*FONT_SIZE_RANGE.start(), *FONT_SIZE_RANGE.end())
         .on_change(move |size, window, cx| {
-            update(&size_weak, window, cx, |settings| settings.font_size = size)
+            update(&weak, window, cx, |settings| settings.font_size = size)
         });
+    v_flex()
+        .gap(px(14.0))
+        .child(SectionHeading::new(t!("settings.font.title")))
+        .child(
+            LabeledRow::new(t!("settings.font.mono"), font_select)
+                .description(t!("settings.font.mono_description")),
+        )
+        .child(LabeledRow::new(t!("settings.font.size"), font_size))
+        .into_any_element()
+}
+
+/// "Cursor": its shape and whether it blinks.
+fn cursor_section(weak: WeakEntity<AppView>, settings: &Settings, palette: &Palette) -> AnyElement {
     let mut cursor = SegmentedControl::new("settings-cursor");
     for choice in CursorChoice::ALL {
         let weak = weak.clone();
@@ -261,16 +302,11 @@ fn appearance_section(
     );
     v_flex()
         .gap(px(14.0))
-        .child(LabeledRow::new(t!("settings.theme.label"), theme))
-        .child(LabeledRow::new(
-            t!("settings.font"),
-            h_flex()
-                .gap(px(8.0))
-                .h(px(CONTROL_HEIGHT))
-                .child(font_select)
-                .child(font_size),
-        ))
-        .child(LabeledRow::new(t!("settings.cursor.label"), cursor))
+        .child(SectionHeading::new(t!("settings.cursor.title")))
+        .child(
+            LabeledRow::new(t!("settings.cursor.shape"), cursor)
+                .description(t!("settings.cursor.shape_description")),
+        )
         .child(
             LabeledRow::new(t!("settings.cursor_blink.label"), blink)
                 .description(t!("settings.cursor_blink.description")),
@@ -278,15 +314,28 @@ fn appearance_section(
         .into_any_element()
 }
 
-/// "Translucent background" (#63, design F4): the terminal's opacity, the blur behind it (a
-/// Windows 11 material on Windows, a switch elsewhere) and whether the cells with their own
+/// "Window": the rounded corners on Linux (#84), the terminal's opacity (#63), the blur behind it
+/// (a Windows 11 material on Windows, a switch elsewhere) and whether the cells with their own
 /// background follow the opacity. The tab bar stays opaque.
-fn translucent_section(
+fn window_section(
     weak: WeakEntity<AppView>,
     view: &AppView,
     settings: &Settings,
     palette: &Palette,
 ) -> AnyElement {
+    let corners_weak = weak.clone();
+    let corners = switch_halo(
+        "settings-rounded-corners-halo",
+        Switch::new("settings-rounded-corners")
+            .checked(settings.rounded_corners)
+            .on_click(move |checked, window, cx| {
+                let checked = *checked;
+                update(&corners_weak, window, cx, |settings| {
+                    settings.rounded_corners = checked
+                })
+            }),
+        palette,
+    );
     let slider = match view.opacity_slider.as_ref() {
         Some((state, _)) => Slider::new(state)
             .accessibility_label(t!("settings.opacity.label"))
@@ -364,7 +413,13 @@ fn translucent_section(
     );
     v_flex()
         .gap(px(14.0))
-        .child(SectionHeading::new(t!("settings.translucent")))
+        .child(SectionHeading::new(t!("settings.window.title")))
+        .when(cfg!(target_os = "linux"), |section| {
+            section.child(
+                LabeledRow::new(t!("settings.window.corners"), corners)
+                    .description(t!("settings.window.corners_description")),
+            )
+        })
         .child(
             LabeledRow::new(t!("settings.opacity.label"), opacity)
                 .description(t!("settings.opacity.description")),
@@ -383,8 +438,8 @@ fn translucent_section(
         .into_any_element()
 }
 
-/// "Default profile": what Ctrl+Shift+T and the + button open (F).
-fn profile_section(
+/// "Default profile", a row of Tabs: what Ctrl+Shift+T and the + button open (F).
+fn default_profile_row(
     weak: WeakEntity<AppView>,
     view: &AppView,
     palette: &Palette,
@@ -421,23 +476,22 @@ fn profile_section(
             }
             menu
         });
-    v_flex()
-        .gap(px(14.0))
-        .child(SectionHeading::new(t!("settings.profile.title")))
-        .child(
-            LabeledRow::new(t!("settings.profile.default"), select)
-                .description(t!("settings.profile.default_description")),
-        )
+    LabeledRow::new(t!("settings.profile.default"), select)
+        .description(t!("settings.profile.default_description"))
         .into_any_element()
 }
 
-/// "Tabs" (#28, design F2): the start folder of a window's first tab and where new tabs open.
+/// "Tabs" (#28, design F8): the start folder of a window's first tab, where new tabs open and
+/// their profile.
 fn tabs_section(
     weak: WeakEntity<AppView>,
+    view: &AppView,
     settings: &Settings,
     palette: &Palette,
     mono_font: &SharedString,
+    cx: &App,
 ) -> AnyElement {
+    let profile = default_profile_row(weak.clone(), view, palette, cx);
     let folder = settings
         .start_folder
         .clone()
@@ -513,6 +567,7 @@ fn tabs_section(
             LabeledRow::new(t!("settings.new_tabs_in.label"), new_tabs)
                 .description(t!("settings.new_tabs_in.description")),
         )
+        .child(profile)
         .into_any_element()
 }
 
@@ -524,7 +579,14 @@ impl AppView {
         let installed = cx.text_system().all_font_names();
         let options = crate::theme::fonts::select_fonts(&installed, &self.settings.font)
             .into_iter()
-            .map(|name| SelectOption::new(name.clone(), name))
+            .map(|name| {
+                let label = if crate::theme::fonts::BUNDLED.contains(&name.as_str()) {
+                    t!("settings.font.bundled", name = name.as_str()).into_owned()
+                } else {
+                    name.clone()
+                };
+                SelectOption::new(name, label)
+            })
             .collect();
         let select: SelectHandle =
             select_state(options, Some(&self.settings.font), true, window, cx);
@@ -611,7 +673,11 @@ fn input_section(weak: WeakEntity<AppView>, settings: &Settings, palette: &Palet
 fn language_section(weak: WeakEntity<AppView>, current: LanguageChoice) -> AnyElement {
     let mut choices = vec![(
         LanguageChoice::Auto,
-        t!("settings.language.auto").into_owned(),
+        t!(
+            "settings.language.auto",
+            language = crate::state::locale::resolve(LanguageChoice::Auto).native_name()
+        )
+        .into_owned(),
     )];
     for language in LANGUAGES {
         let choice = match language.code() {
@@ -627,7 +693,9 @@ fn language_section(weak: WeakEntity<AppView>, current: LanguageChoice) -> AnyEl
             SegmentedItem::new(label)
                 .selected(choice == current)
                 .on_click(move |window, cx| {
-                    update(&weak, window, cx, |settings| settings.language = choice)
+                    update(&weak, window, cx, |settings| settings.language = choice);
+                    // The font list says which ones are bundled, in the language.
+                    let _ = weak.update(cx, |view, cx| view.prepare_settings(window, cx));
                 }),
         );
     }

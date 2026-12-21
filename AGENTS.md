@@ -72,14 +72,22 @@ Expo/React Native conventions here.
   for 0.5.0, F4 the translucent background (#63), J6 a tab or pane dropped on the bar of
   another window (#66); for 0.6.0, the Settings dialog as it ships: F5 General (language
   first, tabs, profile, input), F4 Appearance, F6 Colors with the color themes per mode (#72,
-  #73).
+  #73); for 1.1.0, page "1.1.0", which replaces F4, F5 and R: A10 the tabs in light mode with
+  each interface theme, F7 Appearance, F8 Terminal, O1 the command palette, R2 the update button.
 - The tab bar is the title bar and always shows, with one tab too (A4, U, decided on
   2026-11-23). A single tab has no close button: closing it is closing the window. The grid is
   centered across and starts at the top, under the bar (A4, C).
-- Rounded corners on Linux (#74, decided on 2026-12-10): telaio rounds the client drawn frame
+- Rounded corners on Linux (#74, decided on 2026-12-10; `rounded_corners` turns them off, #84): telaio rounds the client drawn frame
   (10 px, Breeze's radius on Wayland). What paints a background in a window corner (the bar, a
   pane in a corner and its overlays, the usage screen, the profile picker) rounds it with
   `telaio_app::window::content_corner_radii`, inside the frame's border.
+- Interface themes (#86, design A10, F7, decided on 2026-12-21): telaio's Blue Moon, Indigo (the
+  default, the look tterm had) and Graphite, saved as `interface_theme`. They color the bar, the
+  menus and the dialogs; the terminal keeps its own themes per mode in Colors. The bar is the
+  theme's `surface`, darker in light mode so the active tab stands out (`theme/palette.rs`). A
+  profile's indigo stays indigo with every theme.
+- Settings follow the order and words of ted and Postino (#85, F7, F8): Appearance, Terminal,
+  Colors, Profiles, About. There is no General page.
 - Settings apply at once and are saved, as every app on telaio (shared rules, section 10), not
   with the Cancel and Save buttons of board F.
 - The default theme is Dark, the pure black of the design. Its terminal colors are the author's
@@ -113,7 +121,7 @@ Expo/React Native conventions here.
   binary's (`tterm/updates` in the cache). The Windows installer is per user in
   `%LOCALAPPDATA%\Programs\tterm`, with "Open in Tanis Terminal" on folders. No document types
   or MIME types: a terminal opens folders, not files. The update button sits in the bar before
-  the usage button (design R), and restarting always asks first, since it closes every tab.
+  the usage button (#83, design R2), an accent button that pulses when it appears, and restarting always asks first, since it closes every tab.
 - Copy and paste (decided on 2026-11-23), as the author's kitty: Ctrl+C copies the selection
   and clears it, or else goes to the program; Ctrl+V pastes. Ctrl+Shift+C and Ctrl+Shift+V stay.
   Ctrl+click (Cmd+click) opens the URL under the mouse (`state/links.rs`).
@@ -243,7 +251,7 @@ The shared rules (section 8) apply in full. On top of that, for tterm:
   `tterm-app`'s Cargo.toml); without it they are read from the build machine's disk and every
   icon is empty in the VM.
 - Debug hooks, read once at startup: `TTERM_LOG=<level>`, `TTERM_OPEN=<state>` (`settings`,
-  `settings-appearance`, `settings-colors`,
+  `settings-appearance`, `settings-terminal`, `settings-colors`,
   `settings-profiles`, `settings-about`, `usage`, `whats-new`), `TTERM_UPDATE_URL=<latest.json>` (in a build
   made with `TTERM_UPDATER=github`, checks this manifest instead of GitHub's).
 

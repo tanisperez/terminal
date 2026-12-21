@@ -1,5 +1,5 @@
-//! tterm's visual foundations, on top of telaio: the palette (telaio's default tokens, whose
-//! dark accent is the indigo of the design), the terminal colors and the layout metrics.
+//! tterm's visual foundations, on top of telaio: the palette (the interface theme the user picks,
+//! indigo by default), the terminal colors and the layout metrics.
 
 pub mod fonts;
 pub mod metrics;
@@ -57,13 +57,16 @@ pub fn clear_surface(cx: &mut App) {
     }
 }
 
-/// The theme family: telaio's default tokens and fonts, with the terminal font as the monospace
-/// one.
+/// The theme family: the interface theme's tokens (#86), telaio's fonts with the terminal font as
+/// the monospace one, and the corners of the window on Linux (#84).
 fn theme_family(settings: &Settings) -> telaio_ui::ThemeFamily {
-    telaio_ui::ThemeFamily::new("tterm").fonts(telaio_ui::Fonts {
-        ui_family: "Geist".into(),
-        ui_size: 13.0,
-        mono_family: settings.font.clone().into(),
-        mono_size: settings.font_size,
-    })
+    telaio_ui::ThemeFamily::new("tterm")
+        .color_theme(settings.interface_theme)
+        .square_corners(!settings.rounded_corners)
+        .fonts(telaio_ui::Fonts {
+            ui_family: "Geist".into(),
+            ui_size: 13.0,
+            mono_family: settings.font.clone().into(),
+            mono_size: settings.font_size,
+        })
 }

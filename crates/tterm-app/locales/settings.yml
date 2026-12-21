@@ -12,31 +12,31 @@ _version: 2
 "settings.applied":
   en: "Changes apply at once."
   es: "Los cambios se aplican al momento."
-"settings.category.general":
-  en: "General"
-  es: "General"
+"settings.category.terminal":
+  en: "Terminal"
+  es: "Terminal"
 "settings.category.about":
   en: "About"
   es: "Acerca de"
 "settings.appearance":
   en: "Appearance"
   es: "Apariencia"
-"settings.theme.label":
+"settings.theme.title":
+  en: "Mode"
+  es: "Modo"
+"settings.theme.description":
+  en: "System follows the light or dark mode of the desktop."
+  es: "Sistema sigue el modo claro u oscuro del escritorio."
+"settings.interface_theme.title":
   en: "Theme"
   es: "Tema"
-"settings.theme.dark":
-  en: "Dark"
-  es: "Oscuro"
-"settings.theme.light":
-  en: "Light"
-  es: "Claro"
-"settings.theme.system":
-  en: "System"
-  es: "Sistema"
-"settings.font":
+"settings.interface_theme.description":
+  en: "The colors of the window. Each theme has a light and a dark version. The terminal's are in Colors."
+  es: "Los colores de la ventana. Cada tema tiene una versión clara y otra oscura. Los de la terminal están en Colores."
+"settings.font.title":
   en: "Font"
   es: "Fuente"
-"settings.cursor.label":
+"settings.cursor.title":
   en: "Cursor"
   es: "Cursor"
 "settings.cursor.block":
@@ -70,8 +70,8 @@ _version: 2
   en: "Interface language"
   es: "Idioma de la interfaz"
 "settings.language.auto":
-  en: "System"
-  es: "Sistema"
+  en: "Automatic (%{language})"
+  es: "Automático (%{language})"
 "settings.about.engine":
   en: "Terminal engine"
   es: "Motor de terminal"
@@ -84,9 +84,6 @@ _version: 2
 "settings.category.profiles":
   en: "Profiles"
   es: "Perfiles"
-"settings.profile.title":
-  en: "Profile"
-  es: "Perfil"
 "settings.profile.default":
   en: "Default profile"
   es: "Perfil predeterminado"
@@ -129,9 +126,9 @@ _version: 2
 "settings.opacity.description":
   en: "Below 100 % what is behind the terminal shows through. Text and the tab bar stay opaque."
   es: "Por debajo de 100 % se ve lo que hay detrás del terminal. El texto y la barra siguen opacos."
-"settings.translucent":
-  en: "Translucent background"
-  es: "Fondo translúcido"
+"settings.window.title":
+  en: "Window"
+  es: "Ventana"
 "settings.blur.label":
   en: "Blur"
   es: "Desenfoque"
@@ -162,3 +159,27 @@ _version: 2
 "settings.cell_opacity.description":
   en: "The selection and the bars of programs turn translucent too."
   es: "La selección y las barras de los programas también se aclaran."
+"settings.window.corners":
+  en: "Rounded corners"
+  es: "Esquinas redondeadas"
+"settings.window.corners_description":
+  en: "Linux only. Off, the window is square."
+  es: "Solo en Linux. Sin marcar, la ventana es cuadrada."
+"settings.font.mono":
+  en: "Monospace font"
+  es: "Fuente monoespaciada"
+"settings.font.mono_description":
+  en: "The one of every tab. A profile can use another one."
+  es: "La de todas las pestañas. Un perfil puede usar otra."
+"settings.font.size":
+  en: "Font size"
+  es: "Tamaño de fuente"
+"settings.font.bundled":
+  en: "%{name} (bundled)"
+  es: "%{name} (incluida)"
+"settings.cursor.shape":
+  en: "Cursor shape"
+  es: "Forma del cursor"
+"settings.cursor.shape_description":
+  en: "Until a program asks for another one."
+  es: "Hasta que un programa pida otra."

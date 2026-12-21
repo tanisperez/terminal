@@ -47,22 +47,21 @@ pub fn terminal_font(family: SharedString) -> Font {
     }
 }
 
-/// The fonts of the font select: the bundled ones first, then every other family installed, in
-/// alphabetical order, plus `current` when it is neither (a name written in the file).
+/// The fonts of the font select, with telaio's `font_options`: the bundled ones first, then every
+/// other family installed, in alphabetical order, plus `current` when it is neither (a name
+/// written in the file).
 pub fn select_fonts(installed: &[String], current: &str) -> Vec<String> {
-    let mut fonts: Vec<String> = BUNDLED.iter().map(|font| font.to_string()).collect();
-    let mut others: Vec<String> = installed
+    let mut others: Vec<&String> = installed
         .iter()
-        .filter(|name| !name.starts_with('.') && *name != SYMBOLS && !fonts.contains(name))
-        .cloned()
+        .filter(|name| !name.starts_with('.') && *name != SYMBOLS)
         .collect();
     others.sort_by_key(|name| name.to_lowercase());
-    others.dedup();
-    fonts.extend(others);
-    if !fonts.iter().any(|font| font == current) {
-        fonts.push(current.to_string());
-    }
-    fonts
+    let families: Vec<String> = BUNDLED
+        .iter()
+        .map(|name| name.to_string())
+        .chain(others.into_iter().cloned())
+        .collect();
+    telaio_ui::fonts::font_options(BUNDLED[0], &families, current)
 }
 
 /// Adds the bundled fonts to the text system. A font the platform rejects is not worth

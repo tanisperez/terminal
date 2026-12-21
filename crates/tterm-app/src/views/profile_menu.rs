@@ -14,6 +14,7 @@ use telaio_ui::components::{KeyCap, OpenOnClickExt as _};
 use crate::actions::{OpenSettings, profile_keys};
 use crate::state::profiles::{Profile, ProfileColor, Profiles};
 use crate::theme::metrics::{BAR_BUTTON_SIZE, RADIUS_SM};
+use crate::theme::palette::profile_indigo;
 use crate::theme::{Palette, PaletteExt as _};
 
 use super::root::AppView;
@@ -29,7 +30,10 @@ pub const CHIP_SIZE: f32 = 18.0;
 /// The text and fill colors of a profile's chip.
 pub fn chip_colors(color: ProfileColor, palette: &Palette) -> (Hsla, Hsla) {
     match color {
-        ProfileColor::Indigo => (palette.accent_text, palette.accent_subtle),
+        ProfileColor::Indigo => {
+            let (text, fill, _) = profile_indigo(palette);
+            (text, fill)
+        }
         ProfileColor::Green => (palette.success, palette.success_subtle),
         ProfileColor::Blue => (palette.info, palette.info_subtle),
         ProfileColor::Yellow => (palette.warning, palette.warning_subtle),
@@ -40,7 +44,7 @@ pub fn chip_colors(color: ProfileColor, palette: &Palette) -> (Hsla, Hsla) {
 /// The swatch color of a profile color, for the picker of Settings.
 pub fn swatch(color: ProfileColor, palette: &Palette) -> Hsla {
     match color {
-        ProfileColor::Indigo => palette.accent,
+        ProfileColor::Indigo => profile_indigo(palette).2,
         ProfileColor::Green => palette.success,
         ProfileColor::Blue => palette.info,
         ProfileColor::Yellow => palette.warning,
