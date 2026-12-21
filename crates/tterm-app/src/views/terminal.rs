@@ -52,9 +52,9 @@ const BLINKS: u32 = 30;
 /// first. The echo usually comes within 2 ms and shows it in the same frame.
 const REVEAL_DELAY: std::time::Duration = std::time::Duration::from_millis(30);
 /// How long the size stays after the last change of a resize (design C).
-const RESIZE_SHOWN: std::time::Duration = std::time::Duration::from_millis(600);
+const RESIZE_SHOWN: std::time::Duration = std::time::Duration::from_millis(150);
 /// How long the size takes to fade out.
-const RESIZE_FADE: std::time::Duration = std::time::Duration::from_millis(200);
+const RESIZE_FADE: std::time::Duration = std::time::Duration::from_millis(150);
 /// The thumbnail of a dropped image (design D).
 const DROP_THUMBNAIL_WIDTH: f32 = 224.0;
 const DROP_THUMBNAIL_HEIGHT: f32 = 140.0;
