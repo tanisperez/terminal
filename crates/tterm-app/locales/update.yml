@@ -1,4 +1,4 @@
-# The in-app updater (design R).
+# The in-app updater (design R2).
 _version: 2
 "update.setting.title":
   en: "Updates"
@@ -16,20 +16,32 @@ _version: 2
   en: "Check now"
   es: "Buscar ahora"
 "update.bar.ready":
-  en: "%{version} ready · Restart"
-  es: "%{version} lista · Reiniciar"
-"update.bar.ready_tooltip":
-  en: "Update downloaded and verified, restart to install it"
-  es: "Actualización descargada y verificada, reinicia para instalarla"
+  en: "Update to %{version}"
+  es: "Actualizar a %{version}"
 "update.bar.available":
-  en: "%{version} available"
-  es: "%{version} disponible"
+  en: "Version %{version}"
+  es: "Versión %{version}"
 "update.bar.download_tooltip":
   en: "Open the release page to download it"
   es: "Abrir la página de la versión para descargarla"
 "update.bar.script_tooltip":
   en: "Copy the install command, which updates it"
   es: "Copiar el comando de instalación, que la actualiza"
+"update.menu.title":
+  en: "Tanis Terminal %{version} is ready"
+  es: "Tanis Terminal %{version} está lista"
+"update.menu.detail":
+  en: "Restarting closes the %{count} open tabs."
+  es: "Al reiniciar se cierran las %{count} pestañas abiertas."
+"update.menu.detail_one":
+  en: "Restarting closes the open tab."
+  es: "Al reiniciar se cierra la pestaña abierta."
+"update.menu.restart":
+  en: "Restart now…"
+  es: "Reiniciar ahora…"
+"update.menu.notes":
+  en: "Release notes"
+  es: "Notas de la versión"
 "update.confirm.title":
   en: "Restart to update to %{version}?"
   es: "¿Reiniciar para actualizar a %{version}?"

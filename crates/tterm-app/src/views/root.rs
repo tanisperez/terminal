@@ -1148,7 +1148,7 @@ impl AppView {
             .absolute()
             .size_0(),
         );
-        if let Some(update) = self.render_update_button(palette, cx) {
+        if let Some(update) = self.render_update_button(cx) {
             row = row.child(no_drag(
                 div().mt(px(BAR_BUTTON_TOP)).mr(px(6.0)).child(update),
             ));

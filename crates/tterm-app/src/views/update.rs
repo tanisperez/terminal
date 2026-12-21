@@ -1,24 +1,26 @@
 //! The in-app updater's glue, as ted's: telaio-app's `Updater`, one for every window, the update
-//! button of the bar (design R) and the restart confirmation, which says how many tabs close.
+//! button of the bar (design R2) and the restart confirmation, which says how many tabs close.
 //! The checks run a few seconds after startup and once a day while tterm stays open.
 
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::component::menu::PopupMenuItem;
 use gpui_kit::component::*;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use rust_i18n::t;
 use telaio_app::update::Updater;
-use telaio_ui::components::{ConfirmDialog, open_confirm_dialog};
+use telaio_ui::components::{ConfirmDialog, NoticeButton, open_confirm_dialog, rich_menu_width};
 use telaio_update::flow::ManualUpdate;
 
 use crate::state::update::SETUP;
-use crate::theme::Palette;
-use crate::theme::metrics::{BAR_BUTTON_SIZE, RADIUS_SM};
+use crate::theme::PaletteExt as _;
 
 use super::root::AppView;
+
+/// Width of the button's menu.
+const MENU_WIDTH: f32 = 290.0;
 
 /// The updater every window shares, so several windows never check or download twice.
 struct SharedUpdater(Entity<Updater>);
@@ -38,68 +40,92 @@ pub fn updater(cx: &App) -> Entity<Updater> {
 }
 
 impl AppView {
-    /// The update button of the bar (design R), before the agent usage button: "ready,
-    /// restart" for a downloaded update, "available" for a copy that downloads nothing or a
-    /// download that failed. `None` without an update. Built from the stored update, no work
-    /// beyond a few small clones.
-    pub(crate) fn render_update_button(
-        &self,
-        palette: &Palette,
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
+    /// The pending update as an accent button of the bar (#83, design R2), before the agent
+    /// usage button, which pulses three times when it appears: "Update to X" opens a menu with
+    /// Restart now and Release notes, and "Version X" opens the download or copies the install
+    /// command, for a copy that downloads nothing or a download that failed. `None` without an
+    /// update.
+    ///
+    /// telaio's `title_bar_button` asks before restarting only about unsaved changes, so tterm
+    /// builds its own on the same `NoticeButton`, with the tabs a restart closes.
+    pub(crate) fn render_update_button(&self, cx: &mut Context<Self>) -> Option<NoticeButton> {
         let updater = updater(cx);
         let read = updater.read(cx);
         let ready = read.ready()?;
         let version = ready.version.as_str();
-        let manual = ready.is_manual_download().then(|| read.manual_update());
-        let (label, tooltip) = match manual {
-            None => (
-                t!("update.bar.ready", version = version),
-                t!("update.bar.ready_tooltip"),
-            ),
-            Some(ManualUpdate::InstallScript) => (
-                t!("update.bar.available", version = version),
-                t!("update.bar.script_tooltip"),
-            ),
-            Some(_) => (
-                t!("update.bar.available", version = version),
-                t!("update.bar.download_tooltip"),
-            ),
-        };
+        let id = format!("update-{version}");
         let notes_url = ready.notes_url.clone();
-        let (subtle, text, fg) = (palette.accent_subtle, palette.accent_text, palette.fg);
-        let tooltip = SharedString::from(tooltip.into_owned());
-        Some(
-            h_flex()
-                .id("update")
-                .flex_none()
-                .h(px(BAR_BUTTON_SIZE))
-                .pl(px(8.0))
-                .pr(px(10.0))
-                .gap(px(6.0))
-                .items_center()
-                .rounded(px(RADIUS_SM))
-                .bg(subtle)
-                .text_color(text)
-                .text_size(px(12.0))
-                .font_weight(FontWeight::MEDIUM)
-                .cursor_pointer()
-                .hover(move |style| style.text_color(fg))
-                .child(Icon::new(IconName::RefreshCw).with_size(px(14.0)))
-                .child(label.into_owned())
-                .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
-                .on_click(cx.listener(move |view, _, window, cx| match manual {
-                    None => view.request_update_restart(window, cx),
-                    Some(ManualUpdate::InstallScript) => updater.update(cx, |updater, cx| {
-                        updater.copy_install_command(window, cx);
+        if ready.is_manual_download() {
+            let script = read.manual_update() == ManualUpdate::InstallScript;
+            let tooltip = if script {
+                t!("update.bar.script_tooltip")
+            } else {
+                t!("update.bar.download_tooltip")
+            };
+            return Some(
+                NoticeButton::new(id, t!("update.bar.available", version = version))
+                    .icon(IconName::Download)
+                    .tooltip(tooltip)
+                    .on_click(move |window, cx| {
+                        if script {
+                            updater
+                                .update(cx, |updater, cx| updater.copy_install_command(window, cx));
+                        } else {
+                            cx.open_url(&notes_url);
+                        }
                     }),
-                    Some(_) => cx.open_url(&notes_url),
-                }))
-                .into_any_element(),
+            );
+        }
+        let title = SharedString::from(t!("update.menu.title", version = version));
+        let detail = SharedString::from(match self.tab_count() {
+            1 => t!("update.menu.detail_one"),
+            count => t!("update.menu.detail", count = count),
+        });
+        let weak = cx.weak_entity();
+        Some(
+            NoticeButton::new(id, t!("update.bar.ready", version = version))
+                .icon(IconName::RefreshCw)
+                .menu(move |menu, _, _| {
+                    let (weak, notes_url) = (weak.clone(), notes_url.clone());
+                    let (title, detail) = (title.clone(), detail.clone());
+                    rich_menu_width(menu, MENU_WIDTH)
+                        .item(
+                            PopupMenuItem::element(move |_, cx| {
+                                let palette = cx.palette();
+                                v_flex()
+                                    .py(px(4.0))
+                                    .gap(px(2.0))
+                                    .child(
+                                        div()
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(palette.fg)
+                                            .child(title.clone()),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(px(12.0))
+                                            .text_color(palette.fg_muted)
+                                            .child(detail.clone()),
+                                    )
+                            })
+                            .disabled(true),
+                        )
+                        .separator()
+                        .item(PopupMenuItem::new(t!("update.menu.restart")).on_click(
+                            move |_, window, cx| {
+                                let _ = weak
+                                    .update(cx, |view, cx| view.request_update_restart(window, cx));
+                            },
+                        ))
+                        .item(
+                            PopupMenuItem::new(t!("update.menu.notes"))
+                                .on_click(move |_, _, cx| cx.open_url(&notes_url)),
+                        )
+                }),
         )
     }
 
-    /// The bar's "restart" click: always confirms first, since restarting closes every tab and
+    /// "Restart now" in the button's menu: always confirms first, since restarting closes every tab and
     /// the programs running in them, then installs. Nothing installs without this click.
     fn request_update_restart(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let updater = updater(cx);

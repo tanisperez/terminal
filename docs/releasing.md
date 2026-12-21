@@ -113,10 +113,10 @@ as in ted and Postino:
   About;
 - macOS, Windows and a Linux copy installed by `install.sh` in a folder the user can write
   download the update in the background and verify its SHA-256; the bar then shows
-  "X.Y.Z ready · Restart" (design R). The restart always asks first, since it closes every tab.
+  "Update to X.Y.Z", whose menu restarts or opens the notes (design R2). The restart always asks first, since it closes every tab.
   When the download fails, it announces the version as the copies below;
 - a portable Windows copy or a Linux tarball unpacked by hand only announce the new version
-  ("X.Y.Z available" opens the release page); a script install under `/usr/local` copies the
+  ("Version X.Y.Z" opens the release page); a script install under `/usr/local` copies the
   install command instead; a copy a package manager installed (tterm ships none, but a
   distribution may) shows nothing.
 
