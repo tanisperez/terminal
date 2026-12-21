@@ -1,6 +1,6 @@
 //! What's new, as Postino's and ted's tab but in a modal over the terminal: the version, a link
 //! to its GitHub release and the release notes as Markdown, scrolling when they are long. It
-//! opens by itself once after an update (`state::whats_new`), and with `TTERM_OPEN=whats-new`.
+//! opens by itself once after an update (`state::whats_new`), and with `TTERM_OPEN=whats-new`, and from the Release notes button of About.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -16,7 +16,7 @@ use telaio_ui::components::{
     modal_header_with_icon,
 };
 
-use crate::state::whats_new::{self, NOTES, VERSION};
+use crate::state::whats_new::{NOTES, VERSION};
 use crate::theme::PaletteExt as _;
 
 /// Width of the modal.
@@ -45,7 +45,7 @@ pub fn open(window: &mut Window, cx: &mut App) {
         return;
     }
     let notes = match NOTES {
-        Some(notes) => whats_new::link_issues(notes, tterm_cli::IDENTITY.repository),
+        Some(notes) => telaio_app::whats_new::link_issues(notes, tterm_cli::IDENTITY.repository),
         None => t!("whats_new.no_notes").into_owned(),
     };
     let notes = SharedString::from(notes);
@@ -68,7 +68,7 @@ fn render(notes: &SharedString, scroll: &ScrollHandle, cx: &App) -> AnyElement {
     let palette = cx.palette();
     // The scrollbar shows on the modal's own surface, with no track of its own.
     let track = palette.modal.opacity(0.0);
-    let release = whats_new::release_url(tterm_cli::IDENTITY.repository, VERSION);
+    let release = tterm_cli::IDENTITY.release_notes_url();
     v_flex()
         .size_full()
         .min_h_0()

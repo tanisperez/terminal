@@ -1,5 +1,6 @@
 //! The gpui views. Kept thin: state and logic live in `crate::state`.
 
+mod logo;
 mod profile_menu;
 mod profile_picker;
 mod root;
@@ -7,7 +8,7 @@ mod settings;
 mod settings_colors;
 mod settings_profiles;
 mod terminal;
-mod update;
+pub mod update;
 mod usage;
 pub mod whats_new;
 

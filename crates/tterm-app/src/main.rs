@@ -96,9 +96,10 @@ fn main() -> ExitCode {
     // written (a first run has no files yet), and recorded before the window opens, so a crash
     // or a second window never shows it twice.
     let last_seen = state::config::last_seen_version();
-    let show_whats_new = state::whats_new::opens_at_startup(
+    let show_whats_new = telaio_app::whats_new::opens_at_startup(
         state::whats_new::VERSION,
         &last_seen,
+        true,
         state::whats_new::NOTES.is_some(),
     );
 
@@ -118,7 +119,7 @@ fn main() -> ExitCode {
         log::warn!("ignoring {log_env_var}={value:?}: not a log level");
     }
 
-    if state::whats_new::records(state::whats_new::VERSION) {
+    if telaio_app::whats_new::records(state::whats_new::VERSION) {
         state::config::record_version(state::whats_new::VERSION);
     }
     if show_whats_new {
@@ -151,6 +152,7 @@ fn main() -> ExitCode {
         actions::bind_keys(cx);
         views::bind_keys(cx);
         theme::install(cx, &settings);
+        views::update::install(settings.check_updates, cx);
 
         let saved_window = state::window::load();
         let bounds = saved_window.map(|saved| saved_window_bounds(&saved, WINDOW_SIZES, cx));

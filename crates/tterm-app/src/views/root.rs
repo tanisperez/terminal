@@ -70,10 +70,6 @@ pub struct AppView {
     shown_terminals: Vec<EntityId>,
     /// The category the Settings dialog shows.
     pub(crate) settings_category: super::settings::Category,
-    /// The in-app updater: idle, checking, or an update ready (`state/update.rs`).
-    pub(crate) update: crate::state::update::UpdateState,
-    /// How this copy was installed, as far as updates care. Read once at startup.
-    pub(crate) update_env: crate::state::update::UpdateEnv,
     _subscriptions: Vec<Subscription>,
     /// The title last given to the window, so it is only set again when it changes.
     window_title: String,
@@ -202,8 +198,6 @@ impl AppView {
             usage: None,
             shown_terminals: Vec::new(),
             picker: None,
-            update: crate::state::update::UpdateState::default(),
-            update_env: crate::state::update::UpdateEnv::detect(),
             _subscriptions: Vec::new(),
             terminal_subscriptions: Vec::new(),
             window_title: String::new(),
@@ -221,6 +215,9 @@ impl AppView {
             // A tab moved from another window (#34).
             crate::FirstTabs::Moved(tab) => view.adopt_tab(tab, window, cx),
         }
+        // The update button of the bar.
+        view._subscriptions
+            .push(cx.observe(&super::update::updater(cx), |_, _, cx| cx.notify()));
         // Settings may follow the system theme: the terminal colors follow the mode.
         view._subscriptions
             .push(cx.observe_window_appearance(window, |view, _, cx| {
@@ -232,7 +229,7 @@ impl AppView {
     }
 
     /// The first window's tabs, from the default profile or the folders of the command line,
-    /// then what only the first window does: the update check and the debug hooks.
+    /// then what only the first window does: What's new and the debug hooks.
     fn start_first_window(
         &mut self,
         dirs: Vec<PathBuf>,
@@ -253,7 +250,6 @@ impl AppView {
         }
         self.tabs.activate(0);
         self.focus_active(window, cx);
-        self.schedule_startup_update_check(cx);
         // What's new once after an update, or with the debug hook. A dialog needs the window's
         // `Root`, which does not exist yet: wait one tick.
         if super::whats_new::take_pending()
@@ -977,6 +973,9 @@ impl AppView {
         crate::theme::clear_surface(cx);
         window.set_background_appearance(crate::window_background(&settings));
         self.font_size = settings.font_size;
+        super::update::updater(cx).update(cx, |updater, cx| {
+            updater.set_check_setting(settings.check_updates, cx);
+        });
         self.settings = settings.clone();
         self.rebuild_profiles();
         for terminal in self.terminals() {

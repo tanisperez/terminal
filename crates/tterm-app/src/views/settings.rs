@@ -37,6 +37,9 @@ const SLIDER_WIDTH: f32 = 160.0;
 /// Width of the opacity's value next to the slider, wide enough for "100 %".
 const SLIDER_VALUE_WIDTH: f32 = 48.0;
 
+/// Size of the icon in About.
+const ABOUT_LOGO_SIZE: f32 = 44.0;
+
 /// The categories, in the order of the navigation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Category {
@@ -137,8 +140,9 @@ fn render(weak: WeakEntity<AppView>, cx: &mut App) -> AnyElement {
         Category::Colors => vec![super::settings_colors::colors_section(weak.clone(), cx)],
         Category::Profiles => vec![super::settings_profiles::profiles_section(weak.clone(), cx)],
         Category::About => {
-            let mut sections = vec![about_section(&palette, &mono_font)];
-            if crate::state::update::updater_enabled() {
+            let updates = super::update::updater(cx).read(cx).enabled();
+            let mut sections = vec![about_section(updates, &palette, &mono_font)];
+            if updates {
                 sections.push(updates_section(
                     weak.clone(),
                     settings.check_updates,
@@ -634,15 +638,21 @@ fn language_section(weak: WeakEntity<AppView>, current: LanguageChoice) -> AnyEl
         .into_any_element()
 }
 
-fn about_section(palette: &Palette, mono_font: &SharedString) -> AnyElement {
+fn about_section(updates: bool, palette: &Palette, mono_font: &SharedString) -> AnyElement {
     let platform = format!("{} {}", std::env::consts::OS, std::env::consts::ARCH);
     v_flex()
         .gap(px(14.0))
-        .child(telaio_app::about::header(
+        .child(telaio_app::about::header_with_notes(
             &tterm_cli::display_identity(),
             &platform,
             palette,
             mono_font,
+            super::logo::logo(ABOUT_LOGO_SIZE).into_any_element(),
+            |window, cx| {
+                // What's new takes the place of Settings: one dialog at a time.
+                window.close_dialog(cx);
+                super::whats_new::open(window, cx);
+            },
         ))
         .child(LabeledRow::new(
             t!("settings.about.engine"),
@@ -651,13 +661,11 @@ fn about_section(palette: &Palette, mono_font: &SharedString) -> AnyElement {
                 .text_color(palette.fg_muted)
                 .child(format!("libghostty-vt {}", tterm_term::ghostty_version())),
         ))
-        .child(div().text_color(palette.fg_muted).child(
-            if crate::state::update::updater_enabled() {
-                t!("settings.about.privacy_updater")
-            } else {
-                t!("settings.about.privacy")
-            },
-        ))
+        .child(div().text_color(palette.fg_muted).child(if updates {
+            t!("settings.about.privacy_updater")
+        } else {
+            t!("settings.about.privacy")
+        }))
         .into_any_element()
 }
 
@@ -682,7 +690,7 @@ fn updates_section(weak: WeakEntity<AppView>, check: bool, palette: &Palette) ->
     let now = SecondaryButton::new("settings-check-updates-now", t!("update.setting.check_now"))
         .icon(Icon::new(IconName::RefreshCw))
         .on_click(move |_, window, cx| {
-            let _ = weak.update(cx, |view, cx| view.check_for_updates_manually(window, cx));
+            super::update::updater(cx).update(cx, |updater, cx| updater.check_manually(window, cx));
         });
     v_flex()
         .gap(px(14.0))

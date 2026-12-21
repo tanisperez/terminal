@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use super::whats_new::LastSeen;
+use telaio_app::whats_new::LastSeen;
 
 /// The file that records the last stable version that ran.
 const LAST_VERSION_FILE: &str = "last-version.txt";
