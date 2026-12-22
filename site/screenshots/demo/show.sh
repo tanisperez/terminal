@@ -8,16 +8,16 @@ case "$PWD" in
   printf '\033[33m31f8e52\033[0m Settings: invalid TLS certificates\n'
   ;;
 *telaio)
-  printf '   \033[1;32mCompiling\033[0m telaio-ui v0.32.0\n'
+  printf '   \033[1;32mCompiling\033[0m telaio-ui v0.55.0\n'
   printf '    \033[1;32mFinished\033[0m release profile [optimized] target(s) in 38.21s\n'
   ;;
 *)
-  printf '\033[33m478b310\033[0m (\033[36mHEAD -> \033[32mmain\033[0m) Show spend, projects and habits in the agent usage screen\n'
-  printf '\033[33mf00f7b1\033[0m Show what'"'"'s new once after an update\n'
-  printf '\033[33m422a227\033[0m Scroll the tab strip when the tabs do not fit\n'
-  printf '\033[33m6e1c441\033[0m Restyle the active tab: a shorter accent line on a lighter bar\n'
+  printf '\033[33m3c9d8ae\033[0m (\033[36mHEAD -> \033[32mmain\033[0m) Command palette on Ctrl+Shift+P\n'
+  printf '\033[33m4c0a576\033[0m Interface themes, square corners and Settings\n'
+  printf '\033[33m7a25835\033[0m Show a pending update as a pulsing accent button\n'
+  printf '\033[33m1c98b82\033[0m Paint the images of the Kitty graphics protocol\n'
   printf '\n\033[34m~/dev/terminal\033[0m \033[32mmain\033[0m\n\033[92m❯\033[0m cargo test -p tterm-term\n'
-  printf '   \033[1;32mCompiling\033[0m tterm-term v0.3.1\n'
+  printf '   \033[1;32mCompiling\033[0m tterm-term v1.1.0\n'
   printf '    \033[1;32mFinished\033[0m test profile [unoptimized + debuginfo] target(s) in 4.12s\n'
   printf '     \033[1;32mRunning\033[0m unittests src/lib.rs\n\n'
   printf 'running 39 tests\n'
