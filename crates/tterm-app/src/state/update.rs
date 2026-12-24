@@ -13,11 +13,13 @@ use telaio_update::UpdaterConfig;
 
 /// tterm's updater: releases of `tanisperez/terminal`, `TTERM_UPDATE_URL` to test an update
 /// between pre-releases (`docs/releasing.md`). The app name `tterm` names the macOS bundle
-/// (`tterm.app`), the staging folder and the download cache (`tterm/updates`).
+/// (`tterm.app`), and the folder name the staging folder and the download cache
+/// (`tterm/updates`).
 pub const UPDATER: UpdaterConfig = UpdaterConfig {
     owner: "tanisperez",
     repo: "terminal",
     app_name: "tterm",
+    dir_name: "tterm",
     url_env: "TTERM_UPDATE_URL",
     version: env!("CARGO_PKG_VERSION"),
 };
@@ -40,6 +42,7 @@ mod tests {
     #[test]
     fn the_names_follow_the_binary() {
         assert_eq!(UPDATER.bundle_name(), "tterm.app");
+        assert_eq!(UPDATER.dir_name, "tterm");
         assert_eq!(
             UPDATER.latest_url(),
             "https://github.com/tanisperez/terminal/releases/latest/download/latest.json"
