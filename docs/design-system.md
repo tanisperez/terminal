@@ -90,8 +90,8 @@ The 16 ANSI colors of the dark theme are kitty's: `#000000 #cc0403 #19cb00 #cecb
   Enter, a number, Esc, and the hints bar of telaio's modals.
 - Tab labels: a user's profile is named by the profile; others by the program's title (a
   title that is a program path is ignored), or the shell and its folder.
-- **G, icon**: `packaging/icons/tterm.svg`, the black square with the indigo prompt and the
-  white underscore, filling the canvas with Postino's corner radius; PNGs and the Windows
+- **G1, icon** (#91): `packaging/icons/tterm.svg`, the near black square with the white prompt
+  and the indigo underscore, filling the canvas with Postino's corner radius; PNGs and the Windows
   `.ico` generated from it (`packaging/icons/README.md`).
 - **C, resize**: while the grid changes size, the `scrim` with a dashed `accent` frame on
   `accent_subtle` at 55% over the grid, "cols × rows" in the terminal font at 28 and
