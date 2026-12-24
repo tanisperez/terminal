@@ -5,16 +5,23 @@
 
 A fast, native terminal for Linux, Windows and macOS, built on
 [libghostty](https://ghostty.org), the terminal emulation library of Ghostty. Pure black, tabs
-that only show up when there is more than one, profiles for every shell (WSL, PowerShell, ssh,
-an agent started in a folder), screenshots pasted or dropped as a path, and the token usage of
-the coding agents at a glance. No accounts, no telemetry.
+and split panes, profiles for every shell (WSL, PowerShell, ssh, an agent started in a folder),
+screenshots pasted or dropped as a path, and the token usage of the coding agents at a glance.
+No accounts, no telemetry.
 
 The binary is `tterm`.
 
-## Status
+## Install
 
-Early development: the first milestone, 0.1.0, is tracked in the
-[GitHub milestone](https://github.com/tanisperez/terminal/milestones).
+On Linux (x86_64), for the current user:
+
+```sh
+curl -fsSL https://terminal.tanis.codes/install.sh | bash
+```
+
+Windows (x86_64) has an installer and a portable zip, and macOS (Apple silicon) a dmg, in the
+[latest release](https://github.com/tanisperez/terminal/releases/latest). Details in the
+[download page](https://terminal.tanis.codes/install.html).
 
 ## Building from source
 

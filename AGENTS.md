@@ -29,7 +29,7 @@ Expo/React Native conventions here.
   2026-11-23).
 - License: Apache-2.0, as Postino. Ghostty (MIT) is credited in `NOTICE`.
 - Stack: Rust (edition 2024, stable toolchain) + `gpui-kit` 1.0.0 + telaio (`telaio-ui`,
-  `telaio-app`) pinned to one tag in `[workspace.dependencies]` (`v0.55.0` today).
+  `telaio-app`, `telaio-update`) pinned to one tag in `[workspace.dependencies]`.
   `cargo tree -d --depth 0 | grep gpui` must stay empty.
 - Emulator: `ghostty-vt` 0.9 (libghostty-vt 1.0.1). On Linux and Windows MSVC its build script
   compiles libghostty-vt from source with **Zig 0.17** (`pacman -S zig`); macOS and Windows GNU
@@ -91,8 +91,8 @@ Expo/React Native conventions here.
   the actions of `state/command_palette.rs`: a new action gets a row there.
 - Settings follow the order and words of ted and Postino (#85, F7, F8): Appearance, Terminal,
   Colors, Profiles, About. There is no General page.
-- Settings apply at once and are saved, as every app on telaio (shared rules, section 10), not
-  with the Cancel and Save buttons of board F.
+- Settings apply at once and are saved (shared rules, section 10). Board F's Cancel and Save buttons
+  are not built.
 - The default theme is Dark, the pure black of the design. Its terminal colors are the author's
   kitty palette (#30, `state/colors.rs`), changed in Settings, Colors and saved as `[colors]`.
 - Color themes (#72, design F6, decided on 2026-12-02): each mode has a theme (`color_theme`,
@@ -141,12 +141,9 @@ Expo/React Native conventions here.
   shell instead of replacing it, so the tab stays open when the program exits. A detected
   profile is edited as a copy of the user's with the same name, which takes its place;
   deleting the copy brings the detected one back.
-- Milestone 0.2.0 (decided on 2026-11-24): split panes, horizontal and vertical (#33); moving a
-  tab to its own window (#34); a configurable color palette whose default is the author's kitty
-  one (#30); background transparency, off by default (#31); a start folder for the first tab,
-  with new tabs inheriting the active tab's folder unless Settings says otherwise (#28); Nerd
-  Font icons in the bundled fonts, CaskaydiaCove Nerd Font Mono by default (#35). Each one is
-  designed in the Artifact first.
+- Start folder (#28): the first tab opens in the one of Settings, and new tabs inherit the active
+  tab's folder unless Settings says otherwise.
+- Fonts (#35): the bundled ones carry Nerd Font icons, CaskaydiaCove Nerd Font Mono by default.
 - Translucent background (#63, design F4, decided on 2026-11-29): only the terminal's content is
   translucent (`background_opacity`, 30 % to 100 %, a telaio `Slider`); the tab bar and the active
   tab stay opaque. gpui cannot set a blur radius, so `background_blur` is on or off: a switch on
@@ -264,7 +261,7 @@ The shared rules (section 8) apply in full. On top of that, for tterm:
 
 - Git remote `origin` is `tanisperez/terminal`. Commits are fine; never `git push` unless the
   user says so explicitly. Commit messages, issues and pull requests in English.
-- Work is tracked in the GitHub milestone of each version (`gh issue list --milestone 0.1.0`).
+- Work is tracked in the GitHub milestone of each version (`gh issue list --milestone X.Y.Z`).
   Complex issues go on a branch.
 - Keep changes small and traceable to the request. Do not refactor unrelated code.
 - Run `make format`, `make lint` and `make test` before considering a task done.
