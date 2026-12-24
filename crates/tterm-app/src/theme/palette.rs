@@ -60,6 +60,26 @@ pub fn terminal_bg_opaque(cx: &App) -> Hsla {
     rgb(scheme(cx).background)
 }
 
+/// The ground of a screen of the interface that takes the place of the terminals, without the
+/// opacity: the terminal's background, or the interface's own when the color theme is of the other
+/// mode, since the text over it is the interface's (#95).
+pub fn screen_bg_opaque(cx: &App) -> Hsla {
+    screen_ground(scheme(cx).background, &cx.palette())
+}
+
+fn screen_ground(terminal: Rgb, palette: &Palette) -> Hsla {
+    if crate::state::themes::is_light(terminal) == palette.dark {
+        palette.bg
+    } else {
+        rgb(terminal)
+    }
+}
+
+/// [`screen_bg_opaque`] with the opacity (#63).
+pub fn screen_bg(cx: &App) -> Hsla {
+    screen_bg_opaque(cx).opacity(background_opacity(cx))
+}
+
 /// The interface palette that reads over `background`, a terminal's own: the light one over a
 /// light background, whatever the mode of the interface (#92, design A11).
 pub fn palette_over(background: Rgb, cx: &App) -> Rc<Palette> {
@@ -140,6 +160,19 @@ mod tests {
             assert!(light.tab_bar_bg().l < light.surface.l, "{}", theme.name());
             let dark = Palette::new(&theme.tokens(true), true);
             assert_eq!(dark.tab_bar_bg(), dark.surface);
+        }
+    }
+
+    #[test]
+    fn a_screen_keeps_the_terminal_ground_only_in_its_mode() {
+        let (white, black) = (Rgb::hex(0xffffff), Rgb::hex(0x000000));
+        for theme in telaio_ui::ColorTheme::ALL {
+            let light = Palette::new(&theme.tokens(false), false);
+            assert_eq!(screen_ground(white, &light), rgb(white));
+            assert_eq!(screen_ground(black, &light), light.bg);
+            let dark = Palette::new(&theme.tokens(true), true);
+            assert_eq!(screen_ground(black, &dark), rgb(black));
+            assert_eq!(screen_ground(white, &dark), dark.bg);
         }
     }
 

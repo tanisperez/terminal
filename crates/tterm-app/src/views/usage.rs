@@ -383,7 +383,7 @@ impl UsageView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let totals = summary.totals;
-        let surface = crate::theme::palette::terminal_bg_opaque(cx);
+        let surface = crate::theme::palette::screen_bg_opaque(cx);
         let spend = &insights.spend;
         let change = spend.previous_cost().and_then(|before| {
             (before > 0.0).then(|| ((spend.cost() / before - 1.0) * 100.0).round() as i64)
@@ -581,7 +581,7 @@ impl UsageView {
     /// Habits (H5): the key numbers, when the agents work, the days with agents and the models
     /// by week.
     fn render_habits(&self, insights: &Insights, palette: &Palette, cx: &App) -> AnyElement {
-        let surface = crate::theme::palette::terminal_bg_opaque(cx);
+        let surface = crate::theme::palette::screen_bg_opaque(cx);
         let habits = &insights.habits;
         let (active, days) = habits.active_days;
         let kpis = div()
@@ -714,7 +714,7 @@ impl Render for UsageView {
             .key_context("UsageScreen")
             .track_focus(&self.focus)
             .size_full()
-            .bg(crate::theme::palette::terminal_bg(cx))
+            .bg(crate::theme::palette::screen_bg(cx))
             // The window's rounded corners on Linux (telaio's `window.radius`).
             .map(|screen| {
                 screen
