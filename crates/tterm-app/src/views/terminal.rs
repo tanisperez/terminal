@@ -6,6 +6,8 @@
 //! slowed down by the pseudo terminal instead of growing a queue. Nothing runs while the shell is
 //! quiet: no timer, no polling. The cursor blinks only for a while after a key, as kitty's.
 
+mod find;
+
 use std::io::Read as _;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -16,7 +18,7 @@ use gpui_kit::*;
 use tterm_term::pty::{self, Pty, SpawnOptions};
 use tterm_term::{
     CursorShape, Effect, Emulator, Frame, GridSize, ImageLayer, KeyInput, Modifiers, MouseAction,
-    MouseInput, SelectionUnit,
+    MouseInput, Rgb, SelectionUnit,
 };
 
 use crate::actions::{Copy, CopyOrInterrupt, Paste};
@@ -31,7 +33,7 @@ use crate::theme::metrics::{
     CURSOR_THICKNESS, PIXELS_PER_POINT, SCROLL_INDICATOR_WIDTH, TERMINAL_PADDING_X,
     TERMINAL_PADDING_Y,
 };
-use crate::theme::palette::rgb;
+use crate::theme::palette::{CURRENT_MATCH, MATCH, rgb};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
 use rust_i18n::t;
 
@@ -66,6 +68,8 @@ const READ_BUFFER: usize = 64 * 1024;
 pub enum TerminalEvent {
     /// The title or the folder changed: the tab label may change.
     Renamed,
+    /// The background changed, by the program (OSC 11) or the settings: the tab follows it (#92).
+    Recolored,
     /// The shell exited: its pane closes, and its tab with the last pane.
     Exited,
     /// A profile shortcut gpui could not bind on this keyboard layout (Ctrl+Shift+digit).
@@ -135,6 +139,8 @@ pub struct TerminalView {
     shell_kind: crate::state::shell::ShellKind,
     /// The files being dragged over the terminal, for the drop overlay.
     drop_preview: Option<DropPreview>,
+    /// The find bar, kept once opened, with its last text (#93).
+    find: Option<find::FindBar>,
     /// Text an input method is composing (a dead key, an IME), not sent yet.
     preedit: Option<String>,
     /// The top left corner of the grid in the window, from the last layout, to turn mouse
@@ -288,6 +294,7 @@ impl TerminalView {
             scroll_rest: 0.0,
             drop_preview: None,
             shell_kind,
+            find: None,
             preedit: None,
             paste_images: settings.paste_images,
             cursor_blink: settings.cursor_blink,
@@ -357,6 +364,8 @@ impl TerminalView {
     /// Follows the focus in `window`, the one the tab shows in: at creation, and again when the
     /// tab moves to another window (#34).
     pub fn attach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // The field of the find bar belongs to the window it was made in.
+        self.drop_find();
         self._focus = vec![
             cx.on_focus(&self.focus, window, |view, _, cx| {
                 view.on_focus_change(true, cx)
@@ -385,6 +394,11 @@ impl TerminalView {
     /// The handle to focus this terminal.
     pub fn focus_handle(&self) -> &FocusHandle {
         &self.focus
+    }
+
+    /// The background, as the program may have changed it (OSC 11): the tab has its color (#92).
+    pub fn background(&self) -> Rgb {
+        self.frame.background
     }
 
     /// The label of the tab: the title the program set, or the shell and its folder.
@@ -485,6 +499,7 @@ impl TerminalView {
             log::warn!("colors not changed: {error}");
         }
         self.refresh_frame();
+        cx.emit(TerminalEvent::Recolored);
         cx.notify();
     }
 
@@ -519,7 +534,12 @@ impl TerminalView {
         if renamed {
             cx.emit(TerminalEvent::Renamed);
         }
+        let background = self.frame.background;
         self.refresh_frame();
+        if self.frame.background != background {
+            cx.emit(TerminalEvent::Recolored);
+        }
+        self.continue_find(cx);
         cx.notify();
     }
 
@@ -1547,10 +1567,15 @@ impl Render for TerminalView {
             )
             .children(overlay)
             .children(resize);
-        match menu {
+        let terminal = match menu {
             Some(menu) => terminal.context_menu(menu).into_any_element(),
             None => terminal.into_any_element(),
-        }
+        };
+        div()
+            .relative()
+            .size_full()
+            .child(terminal)
+            .children(self.render_find_bar(window, cx))
     }
 }
 
@@ -1745,6 +1770,7 @@ fn paint_grid(data: &PaintData, bounds: Bounds<Pixels>, window: &mut Window, cx:
             );
         }
     }
+    paint_matches(data, origin, &regular, window, cx);
     paint_images(data, origin, ImageLayer::AboveText, window);
     if let Some(link) = data.link.as_ref() {
         for row in link.start.1..=link.end.1 {
@@ -1858,6 +1884,65 @@ fn paint_grid(data: &PaintData, bounds: Bounds<Pixels>, window: &mut Window, cx:
             )
             .corner_radii(px(SCROLL_INDICATOR_WIDTH / 2.0)),
         );
+    }
+}
+
+/// Paints the matches of the find bar over the grid (#93, design B1): their background, and the
+/// text under it again in the color that reads over it.
+fn paint_matches(
+    data: &PaintData,
+    origin: Point<Pixels>,
+    regular: &Font,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let metrics = data.metrics;
+    for found in &data.frame.matches {
+        let Some(line) = data.frame.lines.get(usize::from(found.row)) else {
+            continue;
+        };
+        let (background, text) = if found.current { CURRENT_MATCH } else { MATCH };
+        let cell = |col: u16| {
+            point(
+                origin.x + metrics.width * f32::from(col),
+                origin.y + metrics.height * f32::from(found.row),
+            )
+        };
+        let bounds = Bounds::new(
+            cell(found.start),
+            size(
+                metrics.width * f32::from((found.end + 1).saturating_sub(found.start)),
+                metrics.height,
+            ),
+        );
+        window.paint_quad(fill(bounds, rgb(background)));
+        window.with_content_mask(Some(ContentMask { bounds }), |window| {
+            let runs = line
+                .runs
+                .iter()
+                .filter(|run| run.col <= found.end && found.start < run.col + run.cells);
+            for run in runs {
+                let mut font = regular.clone();
+                if run.bold {
+                    font.weight = FontWeight::BOLD;
+                }
+                if run.italic {
+                    font.style = FontStyle::Italic;
+                }
+                paint_cells(
+                    &run.text,
+                    font,
+                    rgb(text),
+                    run.underline,
+                    run.strikethrough,
+                    run.cells,
+                    cell(run.col),
+                    metrics,
+                    window,
+                    cx,
+                );
+            }
+        });
     }
 }
 

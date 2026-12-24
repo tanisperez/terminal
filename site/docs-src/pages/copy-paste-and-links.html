@@ -1,5 +1,5 @@
 title: Copy, paste and links
-description: Selecting text, copying and pasting with Ctrl+C and Ctrl+V, the right-click menu, and opening links with Ctrl+click in Tanis Terminal.
+description: Selecting text, copying and pasting with Ctrl+C and Ctrl+V, the right-click menu, finding text in the terminal, and opening links with Ctrl+click in Tanis Terminal.
 ---
 <h1>Copy, paste and links</h1>
 <p class="lead">Copy and paste work with the keys you use everywhere else, and links open with a click while you hold <kbd>Ctrl</kbd>. On macOS, <kbd>Cmd</kbd> takes the place of <kbd>Ctrl</kbd>.</p>
@@ -28,6 +28,15 @@ description: Selecting text, copying and pasting with Ctrl+C and Ctrl+V, the rig
     <li>Links start with <code>https://</code>, <code>http://</code>, <code>file://</code> or <code>ftp://</code>.</li>
     <li>Punctuation that ends a sentence is left out, and so is a closing bracket without its opening one: in <code>(see https://example.com/a).</code> the link is <code>https://example.com/a</code>.</li>
     <li>A long URL that reaches the right edge goes on in the next line, the way the terminal wrapped it.</li>
+</ul>
+
+<h2 id="find">Find</h2>
+<p><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>F</kbd> (<kbd>Cmd</kbd> <kbd>F</kbd> on macOS) opens a find bar over the pane with the focus. It searches everything the terminal keeps, not only what is on screen.</p>
+<ul>
+    <li><kbd>Enter</kbd> goes up to the previous match and <kbd>Shift</kbd> <kbd>Enter</kbd> down to the next one. The search starts at the newest match.</li>
+    <li>With text selected on one line, the bar opens with it.</li>
+    <li>Capital and small letters are the same, except accented ones (<code>É</code> and <code>é</code>). There are no regular expressions.</li>
+    <li><kbd>Esc</kbd> closes the bar.</li>
 </ul>
 
 <h2>Images and files</h2>

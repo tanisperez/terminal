@@ -2,6 +2,8 @@
 //! shell in each mode, the user's theme and colors (#30, #72, `state::colors`). Read through
 //! [`TerminalColors`], an extension trait on `telaio_ui::Palette`, as Postino's `PostinoColors`.
 
+use std::rc::Rc;
+
 use gpui_kit::{App, Global, Hsla, Rgba};
 use telaio_ui::{Palette, PaletteExt as _};
 use tterm_term::{ColorScheme, Rgb};
@@ -52,10 +54,21 @@ pub fn terminal_bg(cx: &App) -> Hsla {
     terminal_bg_opaque(cx).opacity(background_opacity(cx))
 }
 
-/// The terminal's background without the opacity: the active tab, which stays opaque with the
-/// rest of the bar (#63).
+/// The background of the terminal's color scheme, without the opacity. A program may have changed
+/// the one of its terminal: see `TerminalView::background`.
 pub fn terminal_bg_opaque(cx: &App) -> Hsla {
     rgb(scheme(cx).background)
+}
+
+/// The interface palette that reads over `background`, a terminal's own: the light one over a
+/// light background, whatever the mode of the interface (#92, design A11).
+pub fn palette_over(background: Rgb, cx: &App) -> Rc<Palette> {
+    let palettes = cx.palettes();
+    if crate::state::themes::is_light(background) {
+        palettes.light
+    } else {
+        palettes.dark
+    }
 }
 
 /// The tab bar's colors, from the interface theme (#86, design A10).
@@ -84,6 +97,11 @@ impl TerminalColors for Palette {
         }
     }
 }
+
+/// A match of the find bar: its background and its text, the same in both modes (#93, design B1).
+pub const MATCH: (Rgb, Rgb) = (Rgb::hex(0x6b5200), Rgb::hex(0xffffff));
+/// The current match of the find bar.
+pub const CURRENT_MATCH: (Rgb, Rgb) = (Rgb::hex(0xffb224), Rgb::hex(0x000000));
 
 /// The indigo of the profiles that have that color (text, fill and swatch), the same with every
 /// interface theme.

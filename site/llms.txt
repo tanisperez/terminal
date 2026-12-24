@@ -15,7 +15,7 @@ Tanis Terminal is written in Rust on gpui, the GPU accelerated UI framework of t
 - [Installation](https://terminal.tanis.codes/docs/installation.html): How to install Tanis Terminal on Windows, macOS and Linux, how it updates, and how to build it from source.
 - [Quick start](https://terminal.tanis.codes/docs/quick-start.html): The first five minutes with Tanis Terminal: tabs, profiles, copy and paste, links and the font size.
 - [Tabs and profiles](https://terminal.tanis.codes/docs/tabs-and-profiles.html): How tabs work in Tanis Terminal, which shells it finds, and how to add profiles with a folder, a startup command, a color and a shortcut.
-- [Copy, paste and links](https://terminal.tanis.codes/docs/copy-paste-and-links.html): Selecting text, copying and pasting with Ctrl+C and Ctrl+V, the right-click menu, and opening links with Ctrl+click in Tanis Terminal.
+- [Copy, paste and links](https://terminal.tanis.codes/docs/copy-paste-and-links.html): Selecting text, copying and pasting with Ctrl+C and Ctrl+V, the right-click menu, finding text in the terminal, and opening links with Ctrl+click in Tanis Terminal.
 - [Coding agents](https://terminal.tanis.codes/docs/coding-agents.html): How Tanis Terminal helps with coding agents such as Claude Code: screenshots pasted as file paths, profiles that start an agent, and the agent usage screen.
 - [Keyboard shortcuts](https://terminal.tanis.codes/docs/keyboard-shortcuts.html): Every keyboard shortcut of Tanis Terminal on Linux, Windows and macOS.
 - [Settings](https://terminal.tanis.codes/docs/settings.html): Every setting of Tanis Terminal, in the Settings window and in settings.toml, with where the file lives on each system.

@@ -12,6 +12,10 @@ pub const CONTEXT: &str = "TermWindow";
 /// The key context of a terminal, inside [`CONTEXT`].
 pub const TERMINAL_CONTEXT: &str = "Terminal";
 
+/// The key context of the find bar, next to the terminal's and not inside it, so its keys never
+/// reach the shell.
+pub const FIND_CONTEXT: &str = "FindBar";
+
 actions!(
     tterm,
     [
@@ -44,6 +48,11 @@ actions!(
         /// Opens the command palette (`Ctrl+Shift+P`, `Cmd+Shift+P`, #87): Ctrl+K, the one of ted
         /// and Postino, belongs to the shell.
         OpenCommandPalette,
+        /// Opens the find bar of the pane with the focus (`Ctrl+Shift+F`, `Cmd+F`, #93): Ctrl+F
+        /// belongs to the shell, vim and less.
+        Find,
+        /// Closes the find bar (`Esc`).
+        CloseFind,
         /// Opens the agent usage screen.
         OpenUsage,
         /// Closes the agent usage screen (`Esc`).
@@ -112,6 +121,12 @@ pub fn bind_keys(cx: &mut App) {
         #[cfg(not(target_os = "macos"))]
         KeyBinding::new("ctrl-shift-a", CloseUsage, Some("UsageScreen")),
     ]);
+    // Bound on the field, as deep as gpui-kit's own Escape, and after it, so this one wins.
+    cx.bind_keys([KeyBinding::new(
+        "escape",
+        CloseFind,
+        Some("FindBar > Input"),
+    )]);
     // gpui-kit's root moves the focus with Tab and Shift+Tab. In a terminal they belong to the
     // shell (completion, reverse completion): `NoAction` in the deeper context masks the root's
     // bindings, so the keys reach `TerminalView::on_key_down`.
@@ -135,6 +150,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-t", NewTab, context),
         KeyBinding::new("cmd-shift-space", OpenProfilePicker, context),
         KeyBinding::new("cmd-shift-p", OpenCommandPalette, context),
+        KeyBinding::new("cmd-f", Find, context),
         KeyBinding::new("cmd-w", CloseTab, context),
         KeyBinding::new("cmd-n", NewWindow, context),
         KeyBinding::new("ctrl-tab", NextTab, context),
@@ -155,6 +171,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-shift-t", NewTab, context),
         KeyBinding::new("ctrl-shift-space", OpenProfilePicker, context),
         KeyBinding::new("ctrl-shift-p", OpenCommandPalette, context),
+        KeyBinding::new("ctrl-shift-f", Find, context),
         KeyBinding::new("ctrl-shift-w", CloseTab, context),
         KeyBinding::new("ctrl-shift-n", NewWindow, context),
         KeyBinding::new("ctrl-tab", NextTab, context),

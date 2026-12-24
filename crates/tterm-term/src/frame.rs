@@ -98,6 +98,19 @@ impl Line {
     }
 }
 
+/// The cells of one visible row that a search matched (#93). A match that wraps has one per row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Match {
+    /// The row, in the viewport.
+    pub row: u16,
+    /// The first column.
+    pub start: u16,
+    /// The last column, inclusive.
+    pub end: u16,
+    /// Whether it is the current match, the one Enter moves from.
+    pub current: bool,
+}
+
 /// The shape of the cursor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CursorShape {
@@ -169,6 +182,8 @@ pub struct Frame {
     pub scroll: ScrollState,
     /// The images programs placed with the Kitty graphics protocol, visible in the viewport.
     pub images: Vec<crate::images::Placement>,
+    /// The visible matches of the search, the current one last; empty without a search.
+    pub matches: Vec<Match>,
     /// Grows by one every time the frame changes, a cheap key for caches.
     pub generation: u64,
 }

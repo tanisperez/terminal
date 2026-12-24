@@ -93,6 +93,13 @@ The 16 ANSI colors of the dark theme are kitty's: `#000000 #cc0403 #19cb00 #cecb
 - **G1, icon** (#91): `packaging/icons/tterm.svg`, the near black square with the white prompt
   and the indigo underscore, filling the canvas with Postino's corner radius; PNGs and the Windows
   `.ico` generated from it (`packaging/icons/README.md`).
+- **A11, the active tab follows the terminal** (#92): it takes the background of its focused
+  pane, as a program may have changed it (OSC 11), and its title, icon and close button take the
+  light or the dark palette, whichever reads over that background (`palette_over`).
+- **B1 and B2, find bar** (#93): 400 wide, 8 under the top and 20 from the right of the pane,
+  `overlay` with a `border_strong` border. A field with the count inside, up, down and close.
+  Matches are `#6b5200` with white text and the current one `#ffb224` with black text, in both
+  modes. Without results the field and "No results" are in `danger`.
 - **C, resize**: while the grid changes size, the `scrim` with a dashed `accent` frame on
   `accent_subtle` at 55% over the grid, "cols × rows" in the terminal font at 28 and
   "Columns × rows. What is left is shared out on both sides" in `accent_text`. It stays 150 ms

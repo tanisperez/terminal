@@ -14,6 +14,7 @@ use ghostty_vt::style::{Palette, RgbColor, Underline};
 use ghostty_vt::terminal::{CursorStyle, Mode, Point, PointCoordinate, PointSpace, ScrollViewport};
 use ghostty_vt::{RenderState, Terminal, TerminalOptions, key, mouse};
 
+use crate::find::{FindState, Finder};
 use crate::frame::{BgSpan, Cursor, CursorShape, Frame, Line, Rgb, Run, ScrollState};
 use crate::images::Images;
 use crate::key::{KeyInput, MouseAction, MouseButton, MouseInput, is_modifier, physical_key};
@@ -140,6 +141,8 @@ pub struct Emulator {
     cursor_text: Option<Rgb>,
     /// The images of the Kitty graphics protocol (#78).
     images: Images,
+    /// The search of the find bar, while it is open with a text (#93).
+    finder: Option<Finder>,
     /// The storage limit libghostty-vt starts with, given back when images are turned on.
     image_limit: u64,
 }
@@ -211,6 +214,7 @@ impl Emulator {
             .unwrap_or(DEFAULT_IMAGE_LIMIT);
         let mut emulator = Self {
             images: Images::default(),
+            finder: None,
             image_limit,
             terminal,
             render: RenderState::new()?,
@@ -724,7 +728,52 @@ impl Emulator {
                 self.frame.generation += 1;
             }
         }
+        let matches = match self.finder.as_mut() {
+            Some(finder) => finder.visible(&self.terminal, self.frame.scroll, self.frame.cols)?,
+            None => Vec::new(),
+        };
+        if matches != self.frame.matches {
+            self.frame.matches = matches;
+            self.frame.generation += 1;
+        }
         Ok(&self.frame)
+    }
+
+    /// Searches the screen and its scrollback for `text` (#93), or stops searching without one.
+    /// It only sets the search up: [`Emulator::find_step`] does the work.
+    pub fn find(&mut self, text: Option<&str>) -> Result<(), Error> {
+        match (text.filter(|text| !text.is_empty()), self.finder.as_mut()) {
+            (Some(text), Some(finder)) => finder.set_text(&self.terminal, text)?,
+            (Some(text), None) => self.finder = Some(Finder::new(&self.terminal, text)?),
+            (None, _) => self.finder = None,
+        }
+        Ok(())
+    }
+
+    /// Searches for about `budget`, so a long scrollback does not hold the window. Returns whether
+    /// there is more to do. Output that arrives later needs new steps.
+    pub fn find_step(&mut self, budget: std::time::Duration) -> Result<bool, Error> {
+        match self.finder.as_mut() {
+            Some(finder) => Ok(finder.step(&self.terminal, budget)?),
+            None => Ok(false),
+        }
+    }
+
+    /// Goes to the next match, `older` (up) or newer, wrapping around, and scrolls to it when it
+    /// is not visible. Returns whether there is one.
+    pub fn find_select(&mut self, older: bool) -> Result<bool, Error> {
+        match self.finder.as_mut() {
+            Some(finder) => Ok(finder.select(&self.terminal, older)?),
+            None => Ok(false),
+        }
+    }
+
+    /// How many matches the search has found and which one is the current.
+    pub fn find_state(&self) -> Result<FindState, Error> {
+        match self.finder.as_ref() {
+            Some(finder) => Ok(finder.state()?),
+            None => Ok(FindState::default()),
+        }
     }
 
     /// Turns the images of the Kitty graphics protocol on or off. Off, the terminal keeps none
@@ -1713,5 +1762,73 @@ mod tests {
         assert_eq!(term.encode_paste("ls\nfoo"), b"ls\rfoo");
         term.feed(b"\x1b[?2004h");
         assert_eq!(term.encode_paste("ls"), b"\x1b[200~ls\x1b[201~");
+    }
+
+    /// Runs the search of `term` until it has seen everything.
+    fn find_all(term: &mut Emulator, text: &str) -> FindState {
+        term.find(Some(text)).unwrap();
+        while term.find_step(std::time::Duration::from_millis(5)).unwrap() {}
+        term.find_state().unwrap()
+    }
+
+    /// The visible matches as (row, start, end, current).
+    fn matches(term: &mut Emulator) -> Vec<(u16, u16, u16, bool)> {
+        let frame = term.frame().unwrap();
+        frame
+            .matches
+            .iter()
+            .map(|at| (at.row, at.start, at.end, at.current))
+            .collect()
+    }
+
+    #[test]
+    fn find_counts_the_scrollback_and_goes_from_the_newest_match_to_the_oldest() {
+        let mut term = emulator(20, 3);
+        term.feed(b"an Error here\r\n");
+        for line in 0..200 {
+            term.feed(format!("line {line}\r\n").as_bytes());
+        }
+        term.feed(b"error error");
+        assert_eq!(find_all(&mut term, "error").total, 3);
+        assert_eq!(matches(&mut term), [(2, 0, 4, false), (2, 6, 10, false)]);
+        assert!(term.find_select(true).unwrap());
+        assert_eq!(term.find_state().unwrap().current, Some(0));
+        assert_eq!(matches(&mut term), [(2, 0, 4, false), (2, 6, 10, true)]);
+        term.find_select(true).unwrap();
+        term.find_select(true).unwrap();
+        assert_eq!(term.find_state().unwrap().current, Some(2));
+        let shown = matches(&mut term);
+        assert_eq!(shown.len(), 1);
+        assert_eq!((shown[0].1, shown[0].2, shown[0].3), (3, 7, true));
+        assert!(!term.frame().unwrap().scroll.at_bottom());
+        // Past the oldest one it wraps around to the newest.
+        term.find_select(true).unwrap();
+        assert_eq!(term.find_state().unwrap().current, Some(0));
+        term.find_select(false).unwrap();
+        assert_eq!(term.find_state().unwrap().current, Some(2));
+    }
+
+    #[test]
+    fn find_marks_both_rows_of_a_match_that_wraps() {
+        let mut term = emulator(10, 3);
+        term.feed(b"1234567needle");
+        assert_eq!(find_all(&mut term, "needle").total, 1);
+        assert_eq!(matches(&mut term), [(0, 7, 9, false), (1, 0, 2, false)]);
+    }
+
+    #[test]
+    fn find_sees_new_output_and_leaves_nothing_when_it_stops() {
+        let mut term = emulator(20, 3);
+        term.feed(b"one\r\n");
+        assert_eq!(find_all(&mut term, "two").total, 0);
+        assert!(!term.find_select(true).unwrap());
+        term.feed(b"two\r\n");
+        term.frame().unwrap();
+        while term.find_step(std::time::Duration::from_millis(5)).unwrap() {}
+        assert_eq!(term.find_state().unwrap().total, 1);
+        assert_eq!(matches(&mut term).len(), 1);
+        term.find(None).unwrap();
+        assert!(matches(&mut term).is_empty());
+        assert_eq!(term.find_state().unwrap(), FindState::default());
     }
 }

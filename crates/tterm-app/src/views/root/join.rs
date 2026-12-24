@@ -324,6 +324,7 @@ impl AppView {
         let dragged = DraggedTab {
             index: self.tab_of(terminal).unwrap_or(self.tabs.active_index()),
             label: terminal.read(cx).label().into(),
+            background: terminal.read(cx).background(),
             pane: Some(terminal.clone()),
             grab: Point::default(),
         };

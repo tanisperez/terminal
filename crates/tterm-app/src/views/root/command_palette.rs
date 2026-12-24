@@ -145,6 +145,7 @@ impl AppView {
             ActionId::NewTab => self.new_tab(&NewTab, window, cx),
             ActionId::NewWindow => self.new_window(&NewWindow, window, cx),
             ActionId::CloseTab => self.close_tab(&CloseTab, window, cx),
+            ActionId::Find => self.find(&Find, window, cx),
             ActionId::SplitRight => self.split_active(PaneSplit::Right, window, cx),
             ActionId::SplitDown => self.split_active(PaneSplit::Down, window, cx),
             ActionId::MoveTabToNewWindow => {
@@ -234,6 +235,7 @@ fn icon(action: ActionId) -> IconName {
         ActionId::NewTab => IconName::Plus,
         ActionId::NewWindow | ActionId::MoveTabToNewWindow => IconName::AppWindow,
         ActionId::CloseTab => IconName::X,
+        ActionId::Find => IconName::Search,
         ActionId::SplitRight => IconName::Columns2,
         ActionId::SplitDown => IconName::Rows2,
         ActionId::ZoomIn => IconName::ZoomIn,
@@ -254,6 +256,7 @@ fn action_shortcut(action: ActionId, window: &Window) -> Option<SharedString> {
         ActionId::NewTab => shortcut_of(&NewTab, window),
         ActionId::NewWindow => shortcut_of(&NewWindow, window),
         ActionId::CloseTab => shortcut_of(&CloseTab, window),
+        ActionId::Find => shortcut_of(&Find, window),
         ActionId::SplitRight => Some(without_ligatures(&shortcuts::split_keys("+"))),
         ActionId::SplitDown => Some(without_ligatures(&shortcuts::split_keys("-"))),
         ActionId::ZoomIn => shortcut_of(&ZoomIn, window),

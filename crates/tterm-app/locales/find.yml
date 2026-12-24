@@ -1,0 +1,20 @@
+# The find bar of a terminal (views/terminal/find.rs, designs B1 and B2).
+_version: 2
+"find.placeholder":
+  en: "Find"
+  es: "Buscar"
+"find.count":
+  en: "%{current} of %{total}"
+  es: "%{current} de %{total}"
+"find.no_results":
+  en: "No results"
+  es: "Sin resultados"
+"find.older":
+  en: "Previous (Enter)"
+  es: "Anterior (Enter)"
+"find.newer":
+  en: "Next (Shift+Enter)"
+  es: "Siguiente (Shift+Enter)"
+"find.close":
+  en: "Close"
+  es: "Cerrar"

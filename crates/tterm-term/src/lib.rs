@@ -12,6 +12,7 @@
 //!    the bytes to [`pty::Pty::write`].
 
 mod emulator;
+mod find;
 pub mod frame;
 pub mod images;
 pub mod integration;
@@ -22,7 +23,8 @@ pub use emulator::{
     ColorScheme, CursorStyleChoice, Effect, Emulator, Error, GridSize, PromptEdit, SelectionStyle,
     SelectionUnit,
 };
-pub use frame::{BgSpan, Cursor, CursorShape, Frame, Line, Rgb, Run, ScrollState};
+pub use find::FindState;
+pub use frame::{BgSpan, Cursor, CursorShape, Frame, Line, Match, Rgb, Run, ScrollState};
 pub use images::{ImageLayer, Picture, Placement};
 pub use key::{KeyInput, Modifiers, MouseAction, MouseButton, MouseInput};
 

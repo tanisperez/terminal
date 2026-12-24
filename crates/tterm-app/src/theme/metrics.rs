@@ -40,5 +40,17 @@ pub const TERMINAL_PADDING_Y: f32 = 10.0;
 pub const PIXELS_PER_POINT: f32 = 96.0 / 72.0;
 /// Width of the bar cursor and height of the underline cursor.
 pub const CURSOR_THICKNESS: f32 = 2.0;
+/// Width of the find bar (B1); it shrinks in a narrower pane.
+pub const FIND_BAR_WIDTH: f32 = 400.0;
+/// Space between the find bar and the top of its pane.
+pub const FIND_BAR_TOP: f32 = 8.0;
+/// Space between the find bar and the right side of its pane, clear of the scroll indicator.
+pub const FIND_BAR_RIGHT: f32 = 20.0;
+/// Space around the controls of the find bar.
+pub const FIND_BAR_PADDING: f32 = 6.0;
+/// Height of the field of the find bar.
+pub const FIND_BAR_FIELD_HEIGHT: f32 = 28.0;
+/// Side of the buttons of the find bar.
+pub const FIND_BAR_BUTTON_SIZE: f32 = 26.0;
 /// Width of the scroll position indicator at the right of a scrolled terminal.
 pub const SCROLL_INDICATOR_WIDTH: f32 = 4.0;

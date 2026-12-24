@@ -113,6 +113,7 @@ pub fn groups() -> Vec<ShortcutGroup> {
                     &copy_keys,
                 ),
                 row("shortcuts.action.paste", &paste_keys),
+                row("shortcuts.action.find", &app("F")),
                 row("shortcuts.action.open_link", &[ZOOM, &click]),
                 row("shortcuts.action.zoom_in", &[ZOOM, "="]),
                 row("shortcuts.action.zoom_out", &[ZOOM, "-"]),

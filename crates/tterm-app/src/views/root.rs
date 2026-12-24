@@ -16,9 +16,10 @@ use gpui_kit::*;
 use rust_i18n::t;
 use telaio_ui::components::OpenOnClickExt as _;
 use telaio_ui::components::{CloseScope, TabMenuTarget, close_item};
+use tterm_term::Rgb;
 
 use crate::actions::{
-    CONTEXT, CloseTab, MoveTabToNewWindow, NewTab, NewWindow, NextTab, OpenProfile,
+    CONTEXT, CloseTab, Find, MoveTabToNewWindow, NewTab, NewWindow, NextTab, OpenProfile,
     OpenProfilePicker, OpenSettings, OpenShortcuts, OpenUsage, PreviousTab, ZoomIn, ZoomOut,
     ZoomReset,
 };
@@ -32,6 +33,7 @@ use crate::theme::metrics::{
     TAB_BAR_HEIGHT, TAB_CLOSE_SIZE, TAB_HEIGHT, TAB_ICON_SIZE, TAB_MAX_WIDTH, TAB_MIN_WIDTH,
     TAB_RADIUS, TAB_STRIP_LEFT, TAB_TOP_GAP,
 };
+use crate::theme::palette::{palette_over, rgb};
 use crate::theme::{Palette, PaletteExt as _, TerminalColors as _};
 
 use super::profile_picker::{PickerEvent, ProfilePicker};
@@ -459,7 +461,7 @@ impl AppView {
                     })
                 });
                 let dim = multiple && terminal != focused;
-                let veil = crate::theme::palette::scheme(cx).background;
+                let veil = terminal.read(cx).background();
                 let preview = self
                     .join
                     .drop
@@ -751,7 +753,7 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         match event {
-            TerminalEvent::Renamed => cx.notify(),
+            TerminalEvent::Renamed | TerminalEvent::Recolored => cx.notify(),
             TerminalEvent::OpenProfile(number) => {
                 self.open_profile(&OpenProfile(*number), window, cx)
             }
@@ -855,6 +857,13 @@ impl AppView {
             return;
         };
         self.close_pane(&focused, window, cx);
+    }
+
+    /// Opens the find bar of the pane with the focus (#93).
+    fn find(&mut self, _: &Find, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(terminal) = self.tabs.active().map(|tab| tab.focused.clone()) {
+            terminal.update(cx, |terminal, cx| terminal.open_find(window, cx));
+        }
     }
 
     fn next_tab(&mut self, _: &NextTab, window: &mut Window, cx: &mut Context<Self>) {
@@ -1071,7 +1080,9 @@ impl AppView {
             let active = index == self.tabs.active_index();
             let label = tab.focused.read(cx).label();
             let hover = tab.focused.read(cx).hover_info();
-            strip = strip.child(self.render_tab(index, label, hover, active, palette, cx));
+            let background = tab.focused.read(cx).background();
+            strip =
+                strip.child(self.render_tab(index, label, hover, active, background, palette, cx));
         }
         // Sized by the row, never by its tabs: as wide as the tabs want while they fit
         // (`max_w`), else whatever the buttons leave. A width from the tabs would make the bar,
@@ -1299,24 +1310,33 @@ impl AppView {
             .child(no_drag(div().mt(px(BAR_BUTTON_TOP)).child(list)))
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn render_tab(
         &self,
         index: usize,
         label: String,
         hover_info: TabHover,
         active: bool,
+        background: Rgb,
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        // The active tab is the terminal's color, pure black in Dark: the bar's translucent
-        // hover barely shows over it, so its close button takes the bar's color (#75).
+        // The active tab is the terminal's color, which may be light in a dark interface or dark
+        // in a light one: what is on it takes the colors that read over it (#92, A11).
+        let over = palette_over(background, cx);
+        // Over pure black, the one of Dark, the bar's translucent hover barely shows, so the close
+        // button of the active tab takes the bar's color (#75).
         let (hover, pressed) = if active {
-            let bar = palette.tab_bar_bg();
-            (bar, palette.pressed_over(bar))
+            let bar = over.tab_bar_bg();
+            (bar, over.pressed_over(bar))
         } else {
             (palette.hover, palette.pressed)
         };
-        let hover_fg = palette.fg;
+        let (close_fg, hover_fg) = if active {
+            (over.fg_muted, over.fg)
+        } else {
+            (palette.fg_muted, palette.fg)
+        };
         let group = SharedString::from(format!("tab-{index}"));
         let closable = self.tabs.closable();
         let close = div()
@@ -1327,7 +1347,7 @@ impl AppView {
             .items_center()
             .justify_center()
             .rounded(px(RADIUS_SM - 2.0))
-            .text_color(palette.fg_muted)
+            .text_color(close_fg)
             .cursor_pointer()
             .when(!active, |close| {
                 close
@@ -1358,6 +1378,7 @@ impl AppView {
         let dragged = DraggedTab {
             index,
             label: label.clone().into(),
+            background,
             pane: None,
             grab: Point::default(),
         };
@@ -1385,12 +1406,12 @@ impl AppView {
                     // One pixel past the line under the bar: with a fractional scale the
                     // tab and the line round to different device pixels.
                     tab.h(px(TAB_HEIGHT + 1.0))
-                        .bg(crate::theme::palette::terminal_bg_opaque(cx))
+                        .bg(rgb(background))
                         .border_t_1()
                         .border_l_1()
                         .border_r_1()
                         .border_color(palette.tab_bar_border())
-                        .text_color(palette.fg)
+                        .text_color(over.fg)
                         .font_weight(FontWeight::MEDIUM)
                         .child(
                             div()
@@ -1422,7 +1443,7 @@ impl AppView {
                     .with_size(px(TAB_ICON_SIZE))
                     .flex_none()
                     .text_color(if active {
-                        palette.accent_text
+                        over.accent_text
                     } else {
                         palette.fg_subtle
                     }),
@@ -1505,6 +1526,8 @@ impl AppView {
 struct DraggedTab {
     index: usize,
     label: SharedString,
+    /// The background of its terminal, the color of the floating tab (#92).
+    background: Rgb,
     pane: Option<Entity<TerminalView>>,
     /// Where the pointer grabbed the dragged element, from its top left corner (#64).
     grab: Point<Pixels>,
@@ -1564,7 +1587,7 @@ impl Render for DraggedTab {
 
 impl DraggedTab {
     fn render_tab(&self, cx: &App) -> impl IntoElement {
-        let palette = cx.palette();
+        let palette = palette_over(self.background, cx);
         h_flex()
             .h(px(TAB_BAR_HEIGHT - 6.0))
             .items_center()
@@ -1573,7 +1596,7 @@ impl DraggedTab {
             .rounded(px(RADIUS_SM))
             .border_1()
             .border_color(palette.border_strong)
-            .bg(crate::theme::palette::terminal_bg_opaque(cx))
+            .bg(rgb(self.background))
             .shadow(palette.shadow.clone())
             .opacity(0.9)
             .text_size(px(12.5))
@@ -1843,6 +1866,7 @@ impl Render for AppView {
             .on_action(cx.listener(Self::open_usage))
             .on_action(cx.listener(Self::open_picker))
             .on_action(cx.listener(Self::open_command_palette))
+            .on_action(cx.listener(Self::find))
             .child(self.render_bar(&palette, radii, cx))
             .child(
                 div()

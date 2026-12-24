@@ -10,6 +10,7 @@ pub enum ActionId {
     NewTab,
     NewWindow,
     CloseTab,
+    Find,
     SplitRight,
     SplitDown,
     MoveTabToNewWindow,
@@ -26,10 +27,11 @@ pub enum ActionId {
 impl ActionId {
     /// Every action, in the order of the empty palette, which also decides ties: Settings before
     /// "Text size from Settings".
-    const ALL: [ActionId; 14] = [
+    const ALL: [ActionId; 15] = [
         ActionId::NewTab,
         ActionId::NewWindow,
         ActionId::CloseTab,
+        ActionId::Find,
         ActionId::SplitRight,
         ActionId::SplitDown,
         ActionId::MoveTabToNewWindow,
@@ -62,6 +64,7 @@ impl ActionId {
             ActionId::NewTab => t!("shortcuts.action.new_tab"),
             ActionId::NewWindow => t!("shortcuts.action.new_window"),
             ActionId::CloseTab => t!("shortcuts.action.close"),
+            ActionId::Find => t!("shortcuts.action.find"),
             ActionId::SplitRight => t!("shortcuts.action.split_right"),
             ActionId::SplitDown => t!("shortcuts.action.split_down"),
             ActionId::MoveTabToNewWindow => t!("palette.move_tab"),

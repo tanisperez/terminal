@@ -26,7 +26,7 @@ pub struct Theme {
 impl Theme {
     /// The mode the theme is made for, by its background.
     pub fn mode(&self) -> Mode {
-        if luminance(self.scheme.background) > LIGHT_LUMINANCE {
+        if is_light(self.scheme.background) {
             Mode::Light
         } else {
             Mode::Dark
@@ -86,6 +86,11 @@ fn parse_line(line: &'static str) -> Option<Theme> {
             selection_text: Some(*selection_text),
         },
     })
+}
+
+/// Whether `background` is light: dark text reads better over it.
+pub fn is_light(background: Rgb) -> bool {
+    luminance(background) > LIGHT_LUMINANCE
 }
 
 /// The relative luminance of `color`, 0 (black) to 1 (white), as WCAG defines it.

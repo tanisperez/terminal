@@ -62,7 +62,7 @@ Expo/React Native conventions here.
   are dropped once decided. Boards: A1 tabs, A4 one tab (the bar always shows), C resizing, D
   dropping a screenshot, E a screenshot pasted into Claude Code, F settings, W1/W2 Windows
   profiles, M1 macOS profiles, P1 profile settings, U the bar on the three platforms, G the
-  icon, R the update ready in the bar and its restart dialog; for 0.2.0, F2 general settings
+  old icon, R the update ready in the bar and its restart dialog; for 0.2.0, F2 general settings
   (start folder, opacity), P2 profile order, S1 split panes, X1 moving a tab to a new
   window, A5 the tab tooltip, T2 Nerd Font icons and the font select; for 0.3.0, A9 the tabs
   (bar #1b1c22, the active tab black and joined to the terminal with the accent line over its
@@ -73,7 +73,9 @@ Expo/React Native conventions here.
   another window (#66); for 0.6.0, the Settings dialog as it ships: F5 General (language
   first, tabs, profile, input), F4 Appearance, F6 Colors with the color themes per mode (#72,
   #73); for 1.1.0, page "1.1.0", which replaces F4, F5 and R: A10 the tabs in light mode with
-  each interface theme, F7 Appearance, F8 Terminal, O1 the command palette, R2 the update button.
+  each interface theme, F7 Appearance, F8 Terminal, O1 the command palette, R2 the update button;
+  for 1.2.0, page "1.2.0": A11 the tab with the terminal's color, B1 and B2 the find bar, and the
+  icon is G1 of page "Icono".
 - The tab bar is the title bar and always shows, with one tab too (A4, U, decided on
   2026-11-23). A single tab has no close button: closing it is closing the window. The grid is
   centered across and starts at the top, under the bar (A4, C).
@@ -89,6 +91,13 @@ Expo/React Native conventions here.
 - Command palette (#87, design O1, decided on 2026-12-21): Ctrl+Shift+P (Cmd+Shift+P), since
   Ctrl+K belongs to the shell. telaio's `CommandPalette` over the other tabs, the profiles and
   the actions of `state/command_palette.rs`: a new action gets a row there.
+- Find bar (#93, designs B1 and B2, decided on 2026-12-24): Ctrl+Shift+F (Cmd+F), since Ctrl+F
+  belongs to the shell, vim and less. The search is `ghostty_vt::Search` (`tterm-term/src/find.rs`),
+  run in steps of 4 ms on the window's thread (`views/terminal/find.rs`): ASCII letters in any
+  case, no regular expressions. The bar is next to the terminal's element, not inside it, so its
+  keys never reach the shell. A terminal that moves to another window loses its bar.
+- The active tab takes the background its terminal really has (#92, A11), OSC 11 included, and
+  what is on it reads over that color (`palette_over`), whatever the mode of the interface.
 - Settings follow the order and words of ted and Postino (#85, F7, F8): Appearance, Terminal,
   Colors, Profiles, About. There is no General page.
 - Settings apply at once and are saved (shared rules, section 10). Board F's Cancel and Save buttons
